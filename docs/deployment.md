@@ -135,12 +135,11 @@ Watch updates with `journalctl -u finance-update`. Run one now with `sudo /opt/f
 
 ### Turning on automatic updates (once)
 
-The first run comes from a fresh clone, because the installed copy may predate `update.sh`:
+Bring the installed copy's scripts up to date first. `update.sh` backs up each copy with the installed `deploy/finance-cli`, which older installs don't have. The forced run then rebuilds and restarts from the same commit:
 
 ```bash
-rm -rf /tmp/finance-bootstrap && git clone -q https://github.com/mezbaul-haque/finance-app.git /tmp/finance-bootstrap
-sudo bash /tmp/finance-bootstrap/deploy/update.sh --force
-rm -rf /tmp/finance-bootstrap
+sudo git -C /opt/finance/app pull --ff-only
+sudo /opt/finance/app/deploy/update.sh --force
 cd /opt/finance/app
 sudo cp deploy/finance-update.service deploy/finance-update.timer /etc/systemd/system/
 sudo systemctl daemon-reload
