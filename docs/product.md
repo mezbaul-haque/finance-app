@@ -6,19 +6,21 @@ Finance App is a personal finance tracker and purchase-decision helper. It shoul
 
 ## MVP user flows
 
-1. A user creates an account and signs in.
-2. They record income and expenses against an account and category.
+1. The owner signs in to a locally provisioned account and can install Finance on their phone from the browser.
+2. They quickly record income and expenses against an account and category, with defaults for commonly used fields.
 3. They review monthly income, spending, balance, and category totals.
 4. They set category budgets and see when their spending approaches them.
-5. They save a possible purchase and receive an explainable assessment based on their finances, budget, and previous behaviour.
+5. They save a possible purchase and get AI-assisted guidance based on their recorded finances, spending habits, budget, and stated assumptions.
+6. The app schedules enabled reminders and prepares recurring entries for review.
 
 ## MVP scope
 
-- Email/password authentication
+- Private owner access and an installable progressive web app
 - Accounts, categories, income, expenses, and monthly budgets
 - Transaction create, edit, delete, and filtering
 - Monthly dashboard with spending-by-category insight
-- Purchase-decision records and transparent recommendations
+- Purchase-decision records and transparent, AI-assisted recommendations
+- Scheduled reminders and recurring-entry automation
 
 ## Non-goals for the first release
 
@@ -32,7 +34,11 @@ Finance App is a personal finance tracker and purchase-decision helper. It shoul
 
 - Start as a single-user application; every record is owned by one authenticated user.
 - Default currency is BDT, stored as a three-letter currency code for future flexibility.
-- Supabase provides the backend, authentication, and row-level security.
+- The interface supports English and Bangla. The language switch is available before and after sign-in and saves the choice on the current device. Both scripts are accepted when entering amounts.
+- The owner chose a fresh SQLite database on the laptop and `finance.mezbaul.bd` as the initial hostname. The server enforces record ownership. Public registration is outside the initial scope.
+- Sign-in uses server-side sessions implemented in the app (scrypt passwords, hashed session tokens, HttpOnly cookie) instead of Better Auth, because there is a single owner and no signup or OAuth. Revisit if sharing with others becomes real.
+- Saves carry a client request id, so retries never duplicate an entry. Recurring entries are prepared for review and are never recorded without confirmation.
+- Purchase guidance is calculated locally. Any model explanation receives only an approved aggregate summary, and the provider is still undecided.
 - The app is decision support only. Recommendations should cite the inputs and assumptions used.
 
 ## Monthly budget and insight decisions

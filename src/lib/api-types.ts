@@ -1,0 +1,100 @@
+// JSON shapes exchanged between the browser and the Finance server.
+// Amounts are integer poisha; dates are YYYY-MM-DD; months are YYYY-MM.
+
+export type Kind = 'income' | 'expense'
+export type AccountKind = 'cash' | 'bank' | 'mobile_wallet' | 'credit_card' | 'other'
+export const ACCOUNT_KINDS: AccountKind[] = ['cash', 'bank', 'mobile_wallet', 'credit_card', 'other']
+
+export type User = { id: string; email: string; displayName: string | null }
+
+export type Settings = {
+  timeZone: string
+  lastAccountId: string | null
+  savingsBufferPoisha: number | null
+  notificationsEnabled: boolean
+  billRemindersEnabled: boolean
+  budgetAlertsEnabled: boolean
+  recurringReviewEnabled: boolean
+  /** "HH:MM" local time, or null for no quiet hours. */
+  quietHoursStart: string | null
+  quietHoursEnd: string | null
+}
+
+export type Account = {
+  id: string
+  name: string
+  kind: AccountKind
+  openingBalancePoisha: number
+  balancePoisha: number
+  isArchived: boolean
+}
+
+export type Category = {
+  id: string
+  name: string
+  kind: Kind
+  color: string
+  isArchived: boolean
+  /** Uses in the last 90 days, for ordering quick-pick chips. */
+  recentUses: number
+}
+
+export type Transaction = {
+  id: string
+  kind: Kind
+  amountPoisha: number
+  occurredOn: string
+  accountId: string | null
+  categoryId: string | null
+  merchant: string | null
+  note: string | null
+  recurringRuleId: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export type TransactionInput = {
+  kind: Kind
+  amountPoisha: number
+  occurredOn: string
+  accountId: string
+  categoryId: string
+  merchant?: string | null
+  note?: string | null
+}
+
+export type MonthTotals = { month: string; incomePoisha: number; spendingPoisha: number; expenseCount: number }
+export type CategoryMonth = { month: string; categoryId: string; spentPoisha: number; budgetPoisha: number | null }
+
+/** What a transaction write changed, so the client can patch its view without reloading. */
+export type Affected = {
+  months: MonthTotals[]
+  accounts: { id: string; balancePoisha: number }[]
+  categoryMonths: CategoryMonth[]
+}
+
+export type TransactionResult = { transaction: Transaction; affected: Affected; replayed?: boolean }
+export type DeleteResult = { id: string; affected: Affected }
+
+export type Bootstrap = {
+  user: User
+  settings: Settings
+  today: string
+  accounts: Account[]
+  categories: Category[]
+  recent: Transaction[]
+  month: MonthTotals
+  categoryMonths: CategoryMonth[]
+  dueReviewCount: number
+}
+
+export type TransactionPage = { transactions: Transaction[]; nextCursor: string | null }
+
+export type MonthInsights = {
+  month: string
+  totals: MonthTotals
+  categoryMonths: CategoryMonth[]
+  daily: { day: number; spendingPoisha: number }[]
+}
+
+export type ApiError = { error: string; message: string }

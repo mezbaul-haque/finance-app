@@ -11,6 +11,7 @@ node_modules
 dist
 dist-ssr
 *.local
+.reference-projects/
 
 # Editor directories and files
 .vscode/*
@@ -22,3 +23,11 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Finance local data and test output
+.data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+test-results/
+playwright-report/

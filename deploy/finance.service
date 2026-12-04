@@ -1,0 +1,34 @@
+# /etc/systemd/system/finance.service — the Finance web app, bound to loopback only.
+[Unit]
+Description=Finance personal finance app
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=finance
+Group=finance
+WorkingDirectory=/opt/finance/app
+EnvironmentFile=/etc/finance/finance.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node server/main.ts
+Restart=on-failure
+RestartSec=3
+
+# Hardening: the service may write only to its data directory.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/finance
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+LockPersonality=true
+MemoryDenyWriteExecute=false
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

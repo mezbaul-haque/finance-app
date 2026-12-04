@@ -1,39 +1,49 @@
-# Finance App
+# Finance
 
-A personal finance tracker designed to turn income, spending, and purchase intentions into clearer decisions.
+A private personal finance app. It lets you record an expense on your phone in a few seconds and shows where your money stands.
 
-## Current foundation
+It is decision support from your own data, not financial advice.
 
-The first Supabase migration creates the data model for profiles, accounts, categories, transactions, monthly budgets, and purchase decisions. Every table is protected by row-level security and is scoped to the signed-in user.
+## What it does
 
-Purchase decisions are retained separately from transactions so the app can later explain recommendations using actual spending patterns and the eventual outcome.
+- **English and Bangla.** Use the **বাংলা / English** switch on the sign-in screen or in the app header. Finance remembers the choice on the current device, formats dates and amounts for the selected language, and accepts Bangla digits in amount fields.
+- **Quick entry.** The amount field is ready as soon as the app opens. Expense, today's date, and your last-used account are the defaults, and your most-used categories are one tap away. Saves are idempotent: a retried save after a network failure never creates a duplicate. After saving, only the affected totals update.
+- **Activity.** Filter by month, type, category, account, or text. Edit or delete any entry.
+- **Insights.** Monthly income, spending, and net; per-category budgets with 80%, reached, and over states; and charts with table alternatives. Charts load only on this screen.
+- **Installable PWA.** Add Finance to the home screen on Android or iPhone. Static files are cached; your data never is.
 
-## Dashboard
+## Stack
 
-Signed-in users can create accounts, record transactions, and review recent activity. The monthly panel includes category budget settings, recorded income/spending/net totals, category spending versus budget, and daily spending charts using Recharts. Choose a month to review its transactions or set, update, and remove its expense-category budgets.
+React 19, TypeScript, Vite, Tailwind CSS, and Recharts. Fastify on Node 24 with the built-in `node:sqlite`. Amounts are stored as integer poisha. Sign-in uses scrypt password hashing and server-side sessions in an HttpOnly cookie. There is one locally provisioned owner and no public sign-up. The PWA is built with `vite-plugin-pwa` and a custom service worker.
 
-Budget progress flags categories at 80% of their limit, at the limit, or over budget. All figures use BDT and recorded transactions; transfers and account opening balances are excluded from monthly insights. Budgets do not automatically repeat in later months.
+## Run it locally
 
-## Setup
+Requires Node 24 or later.
 
-1. Copy `.env.example` to `.env.local` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`.
-2. In the Supabase dashboard, open the SQL Editor and run [the foundation migration](supabase/migrations/20260910000000_finance_foundation.sql).
-3. Install dependencies and start the app:
+```bash
+npm install
+cp .env.example .env.server.local          # then edit; keep it out of git (*.local is ignored)
+npm run finance -- create-owner --email you@example.com
+npm run build && npm start                 # http://127.0.0.1:8787
+```
 
-   ```bash
-   npm install
-   npm run dev
-   ```
+For a test account with synthetic history, use a separate `FINANCE_DB_PATH` and run `npm run finance -- seed-demo --email <that account>`.
 
-## Development checks
+Development with hot reload: `npm run dev:server` in one terminal and `npm run dev` in another (http://127.0.0.1:5173, proxying `/api`).
+
+## Administration
+
+`npm run finance -- <command>`: `create-owner`, `set-password`, `backup`, `verify <file>`, `restore <file>`, `seed-demo`. Deployment, backups, and Cloudflare Tunnel are covered in [docs/deployment.md](docs/deployment.md).
+
+## Checks
 
 ```bash
 npm run lint
-npm run build
-# Aggregation checks (Node.js 22.18+ or 24+)
-node --test tests/monthlyInsights.test.mjs
+npm run build                               # type-checks app, server, service worker and tests
+npm test                                    # unit + API tests (node:test), incl. tests/monthlyInsights.test.mjs
+npm run test:e2e                            # Playwright + axe at phone and desktop sizes, against the built app
 ```
 
-## Project context for coding assistants
+## Project context
 
-Start with [AGENTS.md](AGENTS.md), [the product brief](docs/product.md), and [the current-state record](docs/current-state.md). They capture the durable context needed to continue work in a fresh chat.
+Start with [AGENTS.md](AGENTS.md), [the product brief](docs/product.md), and [the current state](docs/current-state.md). The original Supabase migration is kept in `supabase/migrations/` for history only; the app no longer uses Supabase.

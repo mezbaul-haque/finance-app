@@ -1,0 +1,18 @@
+# /etc/systemd/system/finance-backup.service — verified SQLite snapshot (keeps the newest 30).
+[Unit]
+Description=Finance database backup
+
+[Service]
+Type=oneshot
+User=finance
+Group=finance
+WorkingDirectory=/opt/finance/app
+EnvironmentFile=/etc/finance/finance.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node server/cli.ts backup
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/finance
+UMask=0077

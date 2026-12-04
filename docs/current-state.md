@@ -1,47 +1,47 @@
 # Current state
 
-Last updated: 2026-09-25
+Last updated: 2026-12-04
+
+## Status
+
+This is the first of three stacked pull requests for the SQLite rebuild: the server, sign-in, quick entry, insights and the installable PWA. Recurring entries and reminders follow in the second, and purchase guidance in the third. The database schema for all three is created by the first migration. None is merged or deployed yet. Supabase is no longer used by the app. The original migration in `supabase/migrations/` is kept for history.
 
 ## Completed
 
-- React, TypeScript, and Vite application scaffold
-- Supabase browser client with typed environment variables
-- Initial database migration for profiles, accounts, categories, transactions, budgets, and purchase decisions
-- Row-level security and ownership validation for financial data
-- Automatic default categories for every newly registered user
-- Environment-variable example and project setup instructions
-- Email/password sign-up and sign-in screen
-- Session restoration, sign-out, and a protected application shell
+- **Server:** Fastify on Node 24 with `node:sqlite` (WAL mode, foreign keys, numbered migrations applied once inside a transaction). BDT amounts are integer poisha, and dates are local `YYYY-MM-DD` in `Asia/Dhaka`. Every query is scoped to the signed-in user.
+- **Sign-in:** one owner, created with `npm run finance -- create-owner`. There is no public sign-up route. Passwords use scrypt. Sessions are random tokens stored only as SHA-256 hashes, in an HttpOnly, SameSite=Lax cookie (Secure in production) with a 30-day idle and 180-day absolute limit. Failed sign-ins are throttled per email and per address. Writes must carry an allowed `Origin`. API responses are `no-store`, and pages send a strict CSP.
+- **Quick entry:** the amount field is usable before data loads. Defaults are expense, today and the last-used account, with the six most-used categories as chips. Each draft has a client request id: a retry returns the stored record (no duplicates), and double taps send one request. The save response carries the affected month totals, balances and category budgets, so nothing else reloads. Saved entries can be undone. Recent list, edit and delete are included.
+- **Activity** filters and pagination. **Insights:** monthly totals, inline per-category budgets, copying last month's budgets, and Recharts charts loaded only on that screen, with a table alternative.
+- **PWA:** manifest, PNG and maskable icons, Apple touch icon, and a service worker that precaches static files. The service worker never handles `/api/`. An install prompt (Android) and Home Screen steps (iPhone) are in Settings.
+- **Operations:** verified backups via SQLite's backup API, plus integrity and row-count checks, restore with the previous file kept, a JSON export, and systemd units and a tunnel config in `deploy/`. Steps are in `docs/deployment.md`.
+- **Removed:** the Supabase SDK and client, the signup UI, the old dashboard, scaffold assets, `better-auth` (left over from the stopped install), `autoprefixer` and `postcss`.
 
-- Account creation, income/expense recording, and recent transaction list (existing working-tree implementation)
-- Monthly expense-category budget create/update/remove using the existing budgets table and ownership policies
-- Selectable month with income, spending, and net income totals; responsive Recharts category comparison and daily spending charts
-- Category budget progress with 80% warning threshold, reached/over-budget states, and accessible data tables
-- Monthly transaction pagination, loading/error/retry states, and refresh after recording a transaction
-- Aggregation tests covering more than 1,000 transactions, cents, transfers, month boundaries, uncategorized expenses, and leap years
+## Validation (2026-12-04)
 
-## Pending external setup
+- `npm run lint`: no warnings. `npm run build`: type-checks the app, server, service worker and tests. Recharts is in its own chunk, so quick entry loads only the main bundle (about 72 kB gzipped).
+- `npm test`: 14 passing (`server`, `lib`, `monthlyInsights`). They cover sign-in and throttling, no sign-up route, origin checks, idempotent saves, cross-user isolation, budgets, and backup and restore.
+- `npm run test:e2e`: 18 Playwright checks across Pixel 7 and desktop sizes, plus a 320 px no-sideways-scroll check over every screen in the navigation. They cover sign-in, quick entry, a dropped-response retry, double taps, edit and delete, every screen, service-worker and manifest checks, and axe (no serious or critical issues).
+- Local production build, 4× CPU slowdown, 80 ms round trip: open to amount field ready about 80–150 ms, open to entry data loaded about 170–250 ms, Save to confirmed about 90 ms. These are loopback figures; measure again through the tunnel on a real phone.
 
-- Run `supabase/migrations/20260910000000_finance_foundation.sql` in the target Supabase project.
-- Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `.env.local`.
+## Next agreed steps
 
-## Current UI
+1. The owner reviews and merges the three stacked pull requests in order.
+2. Deploy to the ThinkPad following `docs/deployment.md`, including the backup and restore drill.
+3. Optional later: offline expense writes (queued drafts that reuse their request id).
 
-Signed-in users can create accounts and record transactions. The dashboard includes monthly insights and a budget settings view. Monthly insights fetch the entire selected month independently of the ten-item recent transaction list. Budget limits apply only to their selected month. Data requests and budget mutations explicitly use the signed-in user ID in addition to database row-level security. No new migration is required.
+### Change log
 
-## Next agreed task
-
-No further task agreed. Remaining MVP work includes transaction editing/deletion/filtering and purchase-decision workflows.
+- **2026-12-04** — Added an English/Bangla switch with a device-local preference, localized screens and number/date formats, and support for Bangla digits in amount inputs.
+- **2026-12-04** — Adopted the Porichoy and Kawsar review workflow and recorded the proposed SQLite migration and hosting plan.
+- **2026-12-04** — Recorded the owner's fresh-start and private-access decisions and the potential reuse path for the finance calculations.
+- **2026-12-04** — Confirmed `finance.mezbaul.bd` as the initial deployment hostname.
+- **2026-12-04** — Recorded the personal app priorities and revised the proposed stack for installability, purchase guidance, and scheduled reminders.
+- **2026-12-04** — Rebuilt the app on SQLite and Fastify with private owner sign-in, quick entry, and an installable PWA. Supabase was removed from the running app. Our own session sign-in replaced the proposed Better Auth.
+- **2026-12-04** — Split the rebuild into three stacked pull requests in the handoff's build order, based on the unmerged Supabase commits so their history and the original migration are kept.
 
 ## Known constraints
 
-- Database migrations exist in the repository but have not been applied to a remote Supabase project.
-- The current Supabase client throws at startup if its two required environment variables are missing.
-- Email confirmation and permitted redirect URLs are configured in the target Supabase project's Authentication settings.
-
-## Validation
-
-- `npm run lint` passes with two existing warnings in the dashboard data-loading effect.
-- `npm run build` passes; Vite reports a bundle-size advisory for the main chunk including Recharts.
-- `node --test tests/monthlyInsights.test.mjs` passes all three aggregation tests.
-- Live Supabase persistence and browser interaction have not been verified in this task.
+- The app is available only while the laptop is awake and online.
+- `npm audit` reports 4 moderate advisories in `workbox-build`'s `glob` and `minimatch`. These are used only at build time by `vite-plugin-pwa`; the fix would downgrade the plugin.
+- `node:sqlite` prints an "experimental" warning on Node 24.
+- `.env.local` still holds the old Supabase values and is no longer read. It can be deleted.
