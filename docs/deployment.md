@@ -2,7 +2,7 @@
 
 Finance runs as a dedicated, unprivileged systemd service bound to `127.0.0.1:8787`. Cloudflare Tunnel publishes it at `https://finance.mezbaul.bd`. The database lives in `/var/lib/finance`, outside the checkout. Nothing here has been run yet. Follow the steps in order and stop if any check fails.
 
-The app is reachable only while the laptop is awake and online.
+The app is reachable only while the laptop is awake and online. Reminders that fall due while it sleeps are sent at the next timer run. Reminders that are no longer relevant are dropped, not sent late.
 
 ## 1. Prepare the machine
 
@@ -30,6 +30,7 @@ sudo npm prune --omit=dev
 
 ```bash
 sudo cp deploy/finance.env.example /etc/finance/finance.env
+node server/cli.ts vapid-keys            # paste the keys into the env file
 sudo editor /etc/finance/finance.env
 sudo chown root:finance /etc/finance/finance.env && sudo chmod 0640 /etc/finance/finance.env
 ```
@@ -61,9 +62,10 @@ To restore for real: `sudo systemctl stop finance`, run `restore` with the live 
 ## 6. Start the services
 
 ```bash
-sudo cp deploy/finance.service deploy/finance-backup.service deploy/finance-backup.timer /etc/systemd/system/
+sudo cp deploy/finance.service deploy/finance-jobs.service deploy/finance-jobs.timer \
+        deploy/finance-backup.service deploy/finance-backup.timer /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now finance finance-backup.timer
+sudo systemctl enable --now finance finance-jobs.timer finance-backup.timer
 curl -s http://127.0.0.1:8787/api/health          # {"ok":true}
 ```
 
@@ -73,7 +75,7 @@ Add the ingress rule from `deploy/cloudflared-config.example.yml` to the tunnel'
 
 - `https://finance.mezbaul.bd` shows the sign-in screen.
 - After signing in, the session cookie is `Secure; HttpOnly; SameSite=Lax`.
-- Install it on a phone from Settings.
+- Install it on a phone, turn on notifications in Settings, and send a test.
 
 ## Updating
 

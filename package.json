@@ -19,7 +19,8 @@
     "fastify": "^5.12.8",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
-    "recharts": "^3.10.1"
+    "recharts": "^3.10.1",
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
@@ -28,6 +29,7 @@
     "@types/node": "^24.13.3",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.4",
+    "@types/web-push": "^3.6.4",
     "@vitejs/plugin-react": "^6.1.0",
     "oxlint": "^1.79.0",
     "tailwindcss": "^4.3.3",

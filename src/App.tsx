@@ -11,6 +11,7 @@ import { Button, Spinner } from './components/ui'
 // Everything except quick entry loads on demand, so the first screen stays small.
 const Activity = lazy(() => import('./screens/Activity'))
 const Insights = lazy(() => import('./screens/Insights'))
+const Plan = lazy(() => import('./screens/Plan'))
 const Settings = lazy(() => import('./screens/Settings'))
 
 const GEAR = 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z'
@@ -19,14 +20,15 @@ const NAV = [
   { to: '/', label: 'Add', icon: 'M12 5v14M5 12h14' },
   { to: '/activity', label: 'Activity', icon: 'M4 6h16M4 12h16M4 18h10' },
   { to: '/insights', label: 'Insights', icon: 'M5 20V10M12 20V4M19 20v-7' },
+  { to: '/plan', label: 'Plan', icon: 'M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z' },
 ]
 
 function Icon({ path }: { path: string }) {
   return <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path} /></svg>
 }
 
-function Shell({ children }: { children: ReactNode }) {
-  const { t } = useI18n()
+function Shell({ children, badge }: { children: ReactNode; badge: number }) {
+  const { t, number } = useI18n()
   const path = usePath()
   return (
     <div className="min-h-svh lg:grid lg:grid-cols-[220px_minmax(0,1fr)]">
@@ -38,6 +40,7 @@ function Shell({ children }: { children: ReactNode }) {
             <Link key={item.to} to={item.to} aria-current={path === item.to ? 'page' : undefined}
               className={`flex min-h-11 items-center gap-3 rounded-xl px-3 font-semibold ${path === item.to ? 'bg-brand-soft text-brand-dark' : 'text-muted hover:bg-paper hover:text-ink'}`}>
               <Icon path={item.icon} />{t(item.label)}
+              {item.to === '/plan' && badge > 0 && <span className="ml-auto rounded-full bg-warn px-2 text-xs text-white">{number(badge)}</span>}
             </Link>
           ))}
         </nav>
@@ -63,6 +66,7 @@ function Shell({ children }: { children: ReactNode }) {
                   className={`relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs font-semibold ${path === item.to ? 'text-brand' : 'text-muted'}`}>
                   <Icon path={item.icon} />
                   {t(item.label)}
+                  {item.to === '/plan' && badge > 0 && <span className="absolute top-1.5 right-[calc(50%-18px)] grid min-w-4 place-items-center rounded-full bg-warn px-1 text-[10px] text-white">{number(badge)}</span>}
                 </Link>
               </li>
             ))}
@@ -103,15 +107,16 @@ function Screens() {
   const data = state.status === 'ready' ? state.data : null
   // Quick entry renders immediately, before data arrives, so the amount field is usable at once.
   if (path === '/' || !data) {
-    return <Shell>{path === '/' ? <Home data={data} /> : <Spinner />}</Shell>
+    return <Shell badge={data?.dueReviewCount ?? 0}>{path === '/' ? <Home data={data} /> : <Spinner />}</Shell>
   }
   const screens: Record<string, ReactNode> = {
     '/activity': <Activity />,
     '/insights': <Insights />,
+    '/plan': <Plan />,
     '/settings': <Settings />,
   }
   return (
-    <Shell>
+    <Shell badge={data.dueReviewCount}>
       <Suspense fallback={<Spinner />}>
         {screens[path] ?? (
           <div className="py-16 text-center">

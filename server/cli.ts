@@ -3,10 +3,13 @@ import { randomUUID } from 'node:crypto'
 import readline from 'node:readline'
 import { Writable } from 'node:stream'
 import { parseArgs } from 'node:util'
+import * as webpush from 'web-push'
 import { loadConfig } from './config.ts'
 import { all, get, openDatabase, run, transaction } from './db.ts'
 import { createUser, setPassword } from './auth.ts'
 import { createBackup, restoreBackup, verifyDatabaseFile } from './backup.ts'
+import { runJobs } from './jobs.ts'
+import { createPushSender } from './push.ts'
 import { addDays, addMonths, monthOf, todayIn } from '../src/lib/dates.ts'
 
 const usage = `Usage: npm run finance -- <command> [options]
@@ -16,6 +19,8 @@ const usage = `Usage: npm run finance -- <command> [options]
   backup [--dir <directory>]                     Write and verify a snapshot (default: FINANCE_BACKUP_DIR)
   verify <file>                                  Check a backup's integrity and print its row counts
   restore <file>                                 Replace the database with a backup (stop the service first)
+  jobs                                           Queue and deliver due reminders once
+  vapid-keys                                     Generate Web Push keys for the environment file
   seed-demo --email <email>                      Add synthetic history for a test account (never production)
 
 Environment: FINANCE_DB_PATH, FINANCE_OWNER_PASSWORD (optional, skips the prompt), FINANCE_BACKUP_DIR`
@@ -83,6 +88,16 @@ switch (command) {
     console.log(`Restored ${argument} to ${config.dbPath}`)
     if (previous) console.log(`The previous database was kept at ${previous}`)
     console.log(counts)
+    break
+  }
+  case 'jobs': {
+    const db = openDatabase(config.dbPath)
+    console.log(await runJobs(db, createPushSender(config)))
+    break
+  }
+  case 'vapid-keys': {
+    const keys = webpush.generateVAPIDKeys()
+    console.log(`VAPID_PUBLIC_KEY=${keys.publicKey}\nVAPID_PRIVATE_KEY=${keys.privateKey}\nVAPID_SUBJECT=mailto:you@example.com`)
     break
   }
   case 'seed-demo': {

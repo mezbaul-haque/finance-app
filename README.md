@@ -1,6 +1,6 @@
 # Finance
 
-A private personal finance app. It lets you record an expense on your phone in a few seconds and shows where your money stands.
+A private personal finance app. It lets you record an expense on your phone in a few seconds, shows where your money stands, and reminds you about bills.
 
 It is decision support from your own data, not financial advice.
 
@@ -10,11 +10,12 @@ It is decision support from your own data, not financial advice.
 - **Quick entry.** The amount field is ready as soon as the app opens. Expense, today's date, and your last-used account are the defaults, and your most-used categories are one tap away. Saves are idempotent: a retried save after a network failure never creates a duplicate. After saving, only the affected totals update.
 - **Activity.** Filter by month, type, category, account, or text. Edit or delete any entry.
 - **Insights.** Monthly income, spending, and net; per-category budgets with 80%, reached, and over states; and charts with table alternatives. Charts load only on this screen.
-- **Installable PWA.** Add Finance to the home screen on Android or iPhone. Static files are cached; your data never is.
+- **Plan.** Recurring bills and income with advance reminders. Due entries wait for you to confirm or skip them. Repeating patterns in your history are suggested as rules for review.
+- **Installable PWA** with opt-in Web Push, quiet hours, per-rule mute, and once-per-event delivery.
 
 ## Stack
 
-React 19, TypeScript, Vite, Tailwind CSS, and Recharts. Fastify on Node 24 with the built-in `node:sqlite`. Amounts are stored as integer poisha. Sign-in uses scrypt password hashing and server-side sessions in an HttpOnly cookie. There is one locally provisioned owner and no public sign-up. The PWA is built with `vite-plugin-pwa` and a custom service worker.
+React 19, TypeScript, Vite, Tailwind CSS, and Recharts. Fastify on Node 24 with the built-in `node:sqlite`. Amounts are stored as integer poisha. Sign-in uses scrypt password hashing and server-side sessions in an HttpOnly cookie. There is one locally provisioned owner and no public sign-up. Reminders are sent with `web-push`, scheduled by a systemd timer. The PWA is built with `vite-plugin-pwa` and a custom service worker.
 
 ## Run it locally
 
@@ -23,6 +24,7 @@ Requires Node 24 or later.
 ```bash
 npm install
 cp .env.example .env.server.local          # then edit; keep it out of git (*.local is ignored)
+npm run finance -- vapid-keys              # optional: paste into .env.server.local to try notifications
 npm run finance -- create-owner --email you@example.com
 npm run build && npm start                 # http://127.0.0.1:8787
 ```
@@ -33,7 +35,7 @@ Development with hot reload: `npm run dev:server` in one terminal and `npm run d
 
 ## Administration
 
-`npm run finance -- <command>`: `create-owner`, `set-password`, `backup`, `verify <file>`, `restore <file>`, `seed-demo`. Deployment, backups, and Cloudflare Tunnel are covered in [docs/deployment.md](docs/deployment.md).
+`npm run finance -- <command>`: `create-owner`, `set-password`, `backup`, `verify <file>`, `restore <file>`, `jobs`, `vapid-keys`, `seed-demo`. Deployment, backups, and Cloudflare Tunnel are covered in [docs/deployment.md](docs/deployment.md).
 
 ## Checks
 

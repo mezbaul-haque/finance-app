@@ -9,6 +9,7 @@ import { useData, useStore } from '../app/store'
 import { perfSamples } from '../app/perf'
 import { canPromptInstall, isIos, isStandalone, onInstallChange, promptInstall } from '../app/pwa'
 import { Button, Card, Field, Modal, Money, Notice, PageTitle } from '../components/ui'
+import Notifications from './settings/Notifications'
 
 const KIND_TEXT: Record<AccountKind, string> = { cash: 'Cash', bank: 'Bank', mobile_wallet: 'Mobile wallet', credit_card: 'Credit card', other: 'Other' }
 export default function Settings() {
@@ -22,6 +23,7 @@ export default function Settings() {
       <div className="grid gap-4 [&>*]:min-w-0 lg:grid-cols-2 lg:items-start">
         <div className="grid min-w-0 gap-4">
           <Install />
+          <Notifications />
         </div>
         <div className="grid min-w-0 gap-4">
           <Accounts />
