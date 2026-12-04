@@ -120,13 +120,33 @@ Then check:
 
 ## Updating
 
-Every copy on this machine runs the same code from `/opt/finance/app`, so one update covers all of them. After a change is merged into `main`:
+Every copy on this machine runs the same code from `/opt/finance/app`, and updates are automatic: merging into `main` is the only step. `finance-update.timer` checks GitHub every 15 minutes and runs `deploy/update.sh`, which:
+
+1. Stops quietly if `main` hasn't moved, or if this exact commit already failed here.
+2. Clones the new commit into `/opt/finance/staging`, then installs, builds and runs `npm test` there. The running copies are untouched. If anything fails, nothing changes and the commit is remembered as failed until a newer one is merged.
+3. Backs up every copy's database.
+4. Swaps the new build into `/opt/finance/app` (the previous one stays in `/opt/finance/app.previous`), refreshes any installed systemd unit whose file changed, restarts every copy and checks its health. If a copy is unhealthy, it swaps the previous version back and restarts again.
+
+Schema changes ship as new files in `server/migrations/`; each copy applies them to its own database when it restarts. Migrations are additive, so a rollback keeps working with a database that has already been migrated. Records are never copied between copies.
+
+Merging is deploying: review changes before merging. A restart interrupts each copy for a few seconds.
+
+Watch updates with `journalctl -u finance-update`. Run one now with `sudo /opt/finance/app/deploy/update.sh`, or add `--force` to rebuild the current commit or retry one that failed.
+
+### Turning on automatic updates (once)
+
+The first run comes from a fresh clone, because the installed copy may predate `update.sh`:
 
 ```bash
-sudo /opt/finance/app/deploy/update.sh
+rm -rf /tmp/finance-bootstrap && git clone -q https://github.com/mezbaul-haque/finance-app.git /tmp/finance-bootstrap
+sudo bash /tmp/finance-bootstrap/deploy/update.sh --force
+rm -rf /tmp/finance-bootstrap
+cd /opt/finance/app
+sudo cp deploy/finance-update.service deploy/finance-update.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now finance-update.timer
+systemctl list-timers finance-update.timer --no-pager
 ```
-
-It pulls `main`, installs and builds once, backs up every copy, restarts each one and checks its health. Schema changes ship as new files in `server/migrations/`; each copy applies them to its own database when it restarts, inside a transaction, and each runs only once. Records are never copied between copies.
 
 Run admin commands with `sudo /opt/finance/app/deploy/finance-cli <command>`, or with `--copy <name> <command>` for an additional copy.
 

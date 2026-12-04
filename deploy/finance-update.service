@@ -1,0 +1,16 @@
+# /etc/systemd/system/finance-update.service — deploy the latest main to every Finance copy.
+# Builds and tests in a staging folder, backs up, swaps, restarts, and rolls back if unhealthy.
+[Unit]
+Description=Update Finance to the latest main
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/finance/app/deploy/update.sh
+Environment=npm_config_cache=/var/cache/finance-update/npm
+CacheDirectory=finance-update
+StateDirectory=finance-update
+TimeoutStartSec=20min
+PrivateTmp=true
+ProtectHome=true

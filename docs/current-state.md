@@ -43,7 +43,7 @@ The SQLite rebuild is merged into `main` through three stacked pull requests (#1
 - **2026-12-04** — Split the rebuild into three stacked pull requests in the handoff's build order, based on the unmerged Supabase commits so their history and the original migration are kept.
 - **2026-12-05** — Merged #1, #2 and #3 into `main` in order with merge commits.
 - **2026-12-05** — Deployment prep: Finance gets its own Node 24 in `/opt/finance/node` (the system Node is v22 and `/usr/bin/node` doesn't exist), the guide sources the env file instead of `xargs`, adds Cloudflare Tunnel setup, and backups are written as single self-contained files.
-- **2026-12-05** — Deployed at `https://finance.mezbaul.bd`. Added systemd template units, `deploy/update.sh` and `deploy/finance-cli` so additional people (first: Nawsad at `finance.nawsad.bd`) get their own copy with a separate database, sharing the code and its updates.
+- **2026-12-05** — Deployed at `https://finance.mezbaul.bd`. Added systemd template units, `deploy/update.sh` and `deploy/finance-cli` so additional people (first: Nawsad at `finance.nawsad.bd`) get their own copy with a separate database, sharing the code and its updates. `finance-update.timer` deploys a new `main` within 15 minutes, after its tests pass, with backups first and automatic rollback if a copy is unhealthy.
 
 ## Known constraints
 

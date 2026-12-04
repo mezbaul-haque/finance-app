@@ -6,6 +6,7 @@ Before changing code, read `README.md`, `docs/product.md`, and `docs/current-sta
 
 - Agree on a plan with the owner before starting changes larger than a small fix. Flag changes to the agreed product scope before building them.
 - Keep changes on short-lived branches with one focused task per pull request. The owner reviews and merges. Never push directly to the default branch.
+- Merging into `main` deploys automatically: within about 15 minutes every Finance copy on the ThinkPad updates, after `npm test` passes (see `docs/deployment.md`). Treat a merge as a production release, and keep migrations additive so a rollback still works.
 - Agree with the owner before introducing a dependency. Record material decisions in the project docs and add a dated entry to `docs/current-state.md`.
 - Keep development and production data separate. Preserve existing records and verify a backup and restore before changing the production database. Use test data for browser checks.
 - Run the relevant checks before handoff. For changes to user flows, check the built app in a browser at phone and desktop widths.
