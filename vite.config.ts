@@ -34,6 +34,7 @@ export default defineConfig({
         ],
         shortcuts: [
           { name: 'Add expense', url: '/', icons: [{ src: '/icons/icon-192.png', sizes: '192x192' }] },
+          { name: 'Should I buy it?', url: '/decide', icons: [{ src: '/icons/icon-192.png', sizes: '192x192' }] },
         ],
       },
       injectManifest: {
