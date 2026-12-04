@@ -39,6 +39,7 @@ Finance App is a personal finance tracker and purchase-decision helper. It shoul
 - Sign-in uses server-side sessions implemented in the app (scrypt passwords, hashed session tokens, HttpOnly cookie) instead of Better Auth, because there is a single owner and no signup or OAuth. Revisit if sharing with others becomes real.
 - Saves carry a client request id, so retries never duplicate an entry. Recurring entries are prepared for review and are never recorded without confirmation.
 - Purchase guidance is calculated locally. Any model explanation receives only an approved aggregate summary, and the provider is still undecided.
+- Each person gets their own copy of Finance (own database, backups, push keys and hostname) running the shared code, not a second account in someone else's database. Code and schema changes are made once and reach every copy; records are never shared between copies. The host of a copy can technically read its database, so self-hosting stays the option for full privacy.
 - The app is decision support only. Recommendations should cite the inputs and assumptions used.
 
 ## Monthly budget and insight decisions

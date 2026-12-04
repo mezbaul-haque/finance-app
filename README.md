@@ -36,7 +36,7 @@ Development with hot reload: `npm run dev:server` in one terminal and `npm run d
 
 ## Administration
 
-`npm run finance -- <command>`: `create-owner`, `set-password`, `backup`, `verify <file>`, `restore <file>`, `jobs`, `vapid-keys`, `seed-demo`. Deployment, backups, and Cloudflare Tunnel are covered in [docs/deployment.md](docs/deployment.md).
+`npm run finance -- <command>`: `create-owner`, `set-password`, `backup`, `verify <file>`, `restore <file>`, `jobs`, `vapid-keys`, `seed-demo`. Deployment, updates (`deploy/update.sh`), additional copies for other people, backups, and Cloudflare Tunnel are covered in [docs/deployment.md](docs/deployment.md).
 
 ## Checks
 

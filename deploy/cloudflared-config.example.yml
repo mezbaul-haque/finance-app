@@ -7,4 +7,7 @@ credentials-file: /etc/cloudflared/<TUNNEL-ID>.json
 ingress:
   - hostname: finance.mezbaul.bd
     service: http://127.0.0.1:8787
+  # Additional copies, one rule each (see docs/deployment.md):
+  # - hostname: finance.nawsad.bd
+  #   service: http://127.0.0.1:8790
   - service: http_status:404

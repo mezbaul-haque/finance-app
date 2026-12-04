@@ -4,7 +4,7 @@ Last updated: 2026-12-05
 
 ## Status
 
-The SQLite rebuild is merged into `main` through three stacked pull requests (#1 server, sign-in, quick entry and PWA; #2 recurring entries and reminders; #3 purchase guidance). It is not deployed yet. Supabase is no longer used by the app. The original migration in `supabase/migrations/` is kept for history.
+The SQLite rebuild is merged into `main` through three stacked pull requests (#1 server, sign-in, quick entry and PWA; #2 recurring entries and reminders; #3 purchase guidance). It is deployed at `https://finance.mezbaul.bd` on the ThinkPad. Supabase is no longer used by the app. The original migration in `supabase/migrations/` is kept for history.
 
 ## Completed
 
@@ -28,7 +28,7 @@ The SQLite rebuild is merged into `main` through three stacked pull requests (#1
 
 ## Next agreed steps
 
-1. Deploy to the ThinkPad following `docs/deployment.md`, including the backup and restore drill.
+1. Set up Nawsad's copy at `finance.nawsad.bd` (see "Additional copies" in `docs/deployment.md`).
 2. Choose the AI provider and approve the summary fields before wiring `/api/purchases/explain`.
 3. Optional later: offline expense writes (queued drafts that reuse their request id).
 
@@ -43,6 +43,7 @@ The SQLite rebuild is merged into `main` through three stacked pull requests (#1
 - **2026-12-04** — Split the rebuild into three stacked pull requests in the handoff's build order, based on the unmerged Supabase commits so their history and the original migration are kept.
 - **2026-12-05** — Merged #1, #2 and #3 into `main` in order with merge commits.
 - **2026-12-05** — Deployment prep: Finance gets its own Node 24 in `/opt/finance/node` (the system Node is v22 and `/usr/bin/node` doesn't exist), the guide sources the env file instead of `xargs`, adds Cloudflare Tunnel setup, and backups are written as single self-contained files.
+- **2026-12-05** — Deployed at `https://finance.mezbaul.bd`. Added systemd template units, `deploy/update.sh` and `deploy/finance-cli` so additional people (first: Nawsad at `finance.nawsad.bd`) get their own copy with a separate database, sharing the code and its updates. `finance-update.timer` deploys a new `main` within 15 minutes, after its tests pass, with backups first and automatic rollback if a copy is unhealthy.
 
 ## Known constraints
 
