@@ -1,0 +1,49 @@
+# Product brief
+
+## Purpose
+
+Finance App is a personal finance tracker and purchase-decision helper. It should help one person understand their income, expenses, and habits, then use that context to evaluate potential purchases.
+
+## MVP user flows
+
+1. The owner signs in to a locally provisioned account and can install Finance on their phone from the browser.
+2. They quickly record income and expenses against an account and category, with defaults for commonly used fields.
+3. They review monthly income, spending, balance, and category totals.
+4. They set category budgets and see when their spending approaches them.
+5. They save a possible purchase and get AI-assisted guidance based on their recorded finances, spending habits, budget, and stated assumptions.
+6. The app schedules enabled reminders and prepares recurring entries for review.
+
+## MVP scope
+
+- Private owner access and an installable progressive web app
+- Accounts, categories, income, expenses, and monthly budgets
+- Transaction create, edit, delete, and filtering
+- Monthly dashboard with spending-by-category insight
+- Purchase-decision records and transparent, AI-assisted recommendations
+- Scheduled reminders and recurring-entry automation
+
+## Non-goals for the first release
+
+- Bank connections or automatic transaction imports
+- Shared household accounts or multi-user budgets
+- Investment or tax advice
+- Automated financial actions
+- Predictions presented as guarantees
+
+## Product decisions
+
+- Start as a single-user application; every record is owned by one authenticated user.
+- Default currency is BDT, stored as a three-letter currency code for future flexibility.
+- The interface supports English and Bangla. The language switch is available before and after sign-in and saves the choice on the current device. Both scripts are accepted when entering amounts.
+- The owner chose a fresh SQLite database on the laptop and `finance.mezbaul.bd` as the initial hostname. The server enforces record ownership. Public registration is outside the initial scope.
+- Sign-in uses server-side sessions implemented in the app (scrypt passwords, hashed session tokens, HttpOnly cookie) instead of Better Auth, because there is a single owner and no signup or OAuth. Revisit if sharing with others becomes real.
+- Saves carry a client request id, so retries never duplicate an entry. Recurring entries are prepared for review and are never recorded without confirmation.
+- Purchase guidance is calculated locally. Any model explanation receives only an approved aggregate summary, and the provider is still undecided.
+- The app is decision support only. Recommendations should cite the inputs and assumptions used.
+
+## Monthly budget and insight decisions
+
+- Budgets are positive BDT amounts assigned to an expense category and a calendar month. Saving replaces that category’s limit for the selected month; removal does not affect transactions or other months.
+- Budget progress labels spending at 80% or more as near the limit, with separate reached and over-budget states. Categories without a budget remain visible.
+- Monthly income, expenses, and net income use recorded transactions only. Transfers and opening balances are excluded; net income is not an account balance.
+- Charts show category spending against limits and daily expense totals, with text tables available for the same values. No forecasts or automated financial decisions are made.

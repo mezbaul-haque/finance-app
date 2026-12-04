@@ -1,0 +1,17 @@
+export const DEFAULT_CATEGORIES = [
+  ['Salary', 'income', '#16a34a'],
+  ['Freelance', 'income', '#0891b2'],
+  ['Other income', 'income', '#4f46e5'],
+  ['Food', 'expense', '#ea580c'],
+  ['Groceries', 'expense', '#65a30d'],
+  ['Transport', 'expense', '#2563eb'],
+  ['Housing', 'expense', '#7c3aed'],
+  ['Utilities', 'expense', '#ca8a04'],
+  ['Mobile & internet', 'expense', '#0d9488'],
+  ['Health', 'expense', '#dc2626'],
+  ['Education', 'expense', '#0284c7'],
+  ['Shopping', 'expense', '#9333ea'],
+  ['Entertainment', 'expense', '#db2777'],
+  ['Family', 'expense', '#b45309'],
+  ['Other expense', 'expense', '#64748b'],
+] as const

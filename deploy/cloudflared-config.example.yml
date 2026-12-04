@@ -1,0 +1,6 @@
+# Cloudflare Tunnel ingress for Finance (merge into the tunnel's config.yml).
+# The app listens on loopback only; the tunnel is its only public path.
+ingress:
+  - hostname: finance.mezbaul.bd
+    service: http://127.0.0.1:8787
+  - service: http_status:404

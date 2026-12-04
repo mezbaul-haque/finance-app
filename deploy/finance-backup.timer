@@ -1,0 +1,10 @@
+# /etc/systemd/system/finance-backup.timer — daily, and on the next boot if a run was missed.
+[Unit]
+Description=Daily Finance database backup
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,32 +1,49 @@
-# React + TypeScript + Vite
+# Finance
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+A private personal finance app. It lets you record an expense on your phone in a few seconds and shows where your money stands.
 
-Currently, two official plugins are available:
+It is decision support from your own data, not financial advice.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## What it does
 
-## React Compiler
+- **English and Bangla.** Use the **বাংলা / English** switch on the sign-in screen or in the app header. Finance remembers the choice on the current device, formats dates and amounts for the selected language, and accepts Bangla digits in amount fields.
+- **Quick entry.** The amount field is ready as soon as the app opens. Expense, today's date, and your last-used account are the defaults, and your most-used categories are one tap away. Saves are idempotent: a retried save after a network failure never creates a duplicate. After saving, only the affected totals update.
+- **Activity.** Filter by month, type, category, account, or text. Edit or delete any entry.
+- **Insights.** Monthly income, spending, and net; per-category budgets with 80%, reached, and over states; and charts with table alternatives. Charts load only on this screen.
+- **Installable PWA.** Add Finance to the home screen on Android or iPhone. Static files are cached; your data never is.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Stack
 
-## Expanding the Oxlint configuration
+React 19, TypeScript, Vite, Tailwind CSS, and Recharts. Fastify on Node 24 with the built-in `node:sqlite`. Amounts are stored as integer poisha. Sign-in uses scrypt password hashing and server-side sessions in an HttpOnly cookie. There is one locally provisioned owner and no public sign-up. The PWA is built with `vite-plugin-pwa` and a custom service worker.
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
+## Run it locally
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+Requires Node 24 or later.
+
+```bash
+npm install
+cp .env.example .env.server.local          # then edit; keep it out of git (*.local is ignored)
+npm run finance -- create-owner --email you@example.com
+npm run build && npm start                 # http://127.0.0.1:8787
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+For a test account with synthetic history, use a separate `FINANCE_DB_PATH` and run `npm run finance -- seed-demo --email <that account>`.
+
+Development with hot reload: `npm run dev:server` in one terminal and `npm run dev` in another (http://127.0.0.1:5173, proxying `/api`).
+
+## Administration
+
+`npm run finance -- <command>`: `create-owner`, `set-password`, `backup`, `verify <file>`, `restore <file>`, `seed-demo`. Deployment, backups, and Cloudflare Tunnel are covered in [docs/deployment.md](docs/deployment.md).
+
+## Checks
+
+```bash
+npm run lint
+npm run build                               # type-checks app, server, service worker and tests
+npm test                                    # unit + API tests (node:test), incl. tests/monthlyInsights.test.mjs
+npm run test:e2e                            # Playwright + axe at phone and desktop sizes, against the built app
+```
+
+## Project context
+
+Start with [AGENTS.md](AGENTS.md), [the product brief](docs/product.md), and [the current state](docs/current-state.md). The original Supabase migration is kept in `supabase/migrations/` for history only; the app no longer uses Supabase.

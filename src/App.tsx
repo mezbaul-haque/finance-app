@@ -1,122 +1,135 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { LanguageButton, LanguageProvider, useI18n } from './app/i18n'
+import { lazy, Suspense } from 'react'
+import type { ReactNode } from 'react'
+import { usePath } from './app/router'
+import { Link } from './app/Link'
+import { StoreProvider, useStore } from './app/store'
+import Home from './screens/Home'
+import SignIn from './screens/SignIn'
+import { Button, Spinner } from './components/ui'
 
-function App() {
-  const [count, setCount] = useState(0)
+// Everything except quick entry loads on demand, so the first screen stays small.
+const Activity = lazy(() => import('./screens/Activity'))
+const Insights = lazy(() => import('./screens/Insights'))
+const Settings = lazy(() => import('./screens/Settings'))
 
+const GEAR = 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z'
+
+const NAV = [
+  { to: '/', label: 'Add', icon: 'M12 5v14M5 12h14' },
+  { to: '/activity', label: 'Activity', icon: 'M4 6h16M4 12h16M4 18h10' },
+  { to: '/insights', label: 'Insights', icon: 'M5 20V10M12 20V4M19 20v-7' },
+]
+
+function Icon({ path }: { path: string }) {
+  return <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path} /></svg>
+}
+
+function Shell({ children }: { children: ReactNode }) {
+  const { t } = useI18n()
+  const path = usePath()
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
+    <div className="min-h-svh lg:grid lg:grid-cols-[220px_minmax(0,1fr)]">
+      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-lg focus:bg-card focus:p-2">{t('Skip to content')}</a>
+      <aside className="hidden border-r border-line bg-card/60 px-4 py-6 lg:block">
+        <div className="flex items-center justify-between gap-2"><Brand /><LanguageButton /></div>
+        <nav aria-label={t('Main')} className="mt-8 grid gap-1">
+          {[...NAV, { to: '/settings', label: t('Settings'), icon: GEAR }].map(item => (
+            <Link key={item.to} to={item.to} aria-current={path === item.to ? 'page' : undefined}
+              className={`flex min-h-11 items-center gap-3 rounded-xl px-3 font-semibold ${path === item.to ? 'bg-brand-soft text-brand-dark' : 'text-muted hover:bg-paper hover:text-ink'}`}>
+              <Icon path={item.icon} />{t(item.label)}
+            </Link>
+          ))}
+        </nav>
+      </aside>
+      <div className="flex min-h-svh flex-col">
+        <header className="safe-top sticky top-0 z-20 border-b border-line/70 bg-paper/90 backdrop-blur lg:hidden">
+          <div className="flex h-14 items-center justify-between px-4">
+            <Brand />
+            <div className="flex items-center gap-2">
+              <LanguageButton />
+              <Link to="/settings" aria-label={t('Settings')} aria-current={path === '/settings' ? 'page' : undefined} className="grid size-11 place-items-center rounded-full text-muted hover:bg-card">
+                <Icon path={GEAR} />
+              </Link>
+            </div>
+          </div>
+        </header>
+        <main id="main" className="mx-auto w-full max-w-5xl flex-1 px-4 pt-4 pb-28 sm:px-6 lg:px-10 lg:pt-10 lg:pb-12">{children}</main>
+        <nav aria-label={t('Main')} className="safe-bottom fixed inset-x-0 bottom-0 z-20 border-t border-line bg-card/95 backdrop-blur lg:hidden">
+          <ul className="mx-auto grid max-w-lg" style={{ gridTemplateColumns: `repeat(${NAV.length}, minmax(0, 1fr))` }}>
+            {NAV.map(item => (
+              <li key={item.to}>
+                <Link to={item.to} aria-current={path === item.to ? 'page' : undefined}
+                  className={`relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs font-semibold ${path === item.to ? 'text-brand' : 'text-muted'}`}>
+                  <Icon path={item.icon} />
+                  {t(item.label)}
+                </Link>
+              </li>
+            ))}
           </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+        </nav>
+      </div>
+    </div>
   )
 }
 
-export default App
+function Brand() {
+  return (
+    <Link to="/" className="inline-flex items-center gap-2 text-xl font-bold tracking-tight text-ink">
+      <span className="grid size-8 place-items-center rounded-full bg-accent font-serif text-2xl text-forest italic" aria-hidden="true">ƒ</span>
+      finance
+    </Link>
+  )
+}
+
+function Screens() {
+  const { t } = useI18n()
+  const { state, reload } = useStore()
+  const path = usePath()
+
+  if (state.status === 'signed-out') return <SignIn />
+  if (state.status === 'error') {
+    return (
+      <main className="grid min-h-svh place-items-center p-6 text-center">
+        <div className="grid max-w-sm gap-4">
+          <h1 className="font-serif text-3xl">{t('Finance couldn’t load')}</h1>
+          <p className="text-muted">{t(state.message)}</p>
+          <Button variant="primary" onClick={() => void reload()}>{t('Try again')}</Button>
+        </div>
+      </main>
+    )
+  }
+
+  const data = state.status === 'ready' ? state.data : null
+  // Quick entry renders immediately, before data arrives, so the amount field is usable at once.
+  if (path === '/' || !data) {
+    return <Shell>{path === '/' ? <Home data={data} /> : <Spinner />}</Shell>
+  }
+  const screens: Record<string, ReactNode> = {
+    '/activity': <Activity />,
+    '/insights': <Insights />,
+    '/settings': <Settings />,
+  }
+  return (
+    <Shell>
+      <Suspense fallback={<Spinner />}>
+        {screens[path] ?? (
+          <div className="py-16 text-center">
+            <h1 className="font-serif text-3xl">{t('Page not found')}</h1>
+            <p className="mt-3"><Link to="/" className="font-semibold text-brand underline">{t('Go to quick entry')}</Link></p>
+          </div>
+        )}
+      </Suspense>
+    </Shell>
+  )
+}
+
+export default function App() {
+  return (
+    <LanguageProvider>
+      <StoreProvider>
+        <Screens />
+      </StoreProvider>
+    </LanguageProvider>
+  )
+}
