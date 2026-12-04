@@ -12,6 +12,7 @@ import { Button, Spinner } from './components/ui'
 const Activity = lazy(() => import('./screens/Activity'))
 const Insights = lazy(() => import('./screens/Insights'))
 const Plan = lazy(() => import('./screens/Plan'))
+const Decide = lazy(() => import('./screens/Decide'))
 const Settings = lazy(() => import('./screens/Settings'))
 
 const GEAR = 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z'
@@ -21,6 +22,7 @@ const NAV = [
   { to: '/activity', label: 'Activity', icon: 'M4 6h16M4 12h16M4 18h10' },
   { to: '/insights', label: 'Insights', icon: 'M5 20V10M12 20V4M19 20v-7' },
   { to: '/plan', label: 'Plan', icon: 'M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z' },
+  { to: '/decide', label: 'Decide', icon: 'M12 3l2.5 5.5L20 9.5l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-1z' },
 ]
 
 function Icon({ path }: { path: string }) {
@@ -113,6 +115,7 @@ function Screens() {
     '/activity': <Activity />,
     '/insights': <Insights />,
     '/plan': <Plan />,
+    '/decide': <Decide />,
     '/settings': <Settings />,
   }
   return (

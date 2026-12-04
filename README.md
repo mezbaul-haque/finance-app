@@ -1,6 +1,6 @@
 # Finance
 
-A private personal finance app. It lets you record an expense on your phone in a few seconds, shows where your money stands, and reminds you about bills.
+A private personal finance app. It lets you record an expense on your phone in a few seconds, shows where your money stands, reminds you about bills, and checks how a purchase would fit your recorded finances.
 
 It is decision support from your own data, not financial advice.
 
@@ -11,6 +11,7 @@ It is decision support from your own data, not financial advice.
 - **Activity.** Filter by month, type, category, account, or text. Edit or delete any entry.
 - **Insights.** Monthly income, spending, and net; per-category budgets with 80%, reached, and over states; and charts with table alternatives. Charts load only on this screen.
 - **Plan.** Recurring bills and income with advance reminders. Due entries wait for you to confirm or skip them. Repeating patterns in your history are suggested as rules for review.
+- **Decide.** A local calculation of how a purchase fits your funds, the bills due in the next 30 days, and your savings buffer. It lists the averages it used, the gaps in your history, and its assumptions. AI explanations are not connected yet. The screen shows the exact summary that would be sent.
 - **Installable PWA** with opt-in Web Push, quiet hours, per-rule mute, and once-per-event delivery.
 
 ## Stack

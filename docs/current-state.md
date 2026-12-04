@@ -4,7 +4,7 @@ Last updated: 2026-12-04
 
 ## Status
 
-This is the second of three stacked pull requests for the SQLite rebuild: recurring entries and reminders, on top of the server, sign-in, quick entry and PWA. Purchase guidance follows in the third. None is merged or deployed yet. Supabase is no longer used by the app. The original migration in `supabase/migrations/` is kept for history.
+The SQLite rebuild is split into three stacked pull requests: the server, sign-in, quick entry and PWA; then recurring entries and reminders; then purchase guidance. Each passes its checks on its own. None is merged or deployed yet. Supabase is no longer used by the app. The original migration in `supabase/migrations/` is kept for history.
 
 ## Completed
 
@@ -14,6 +14,7 @@ This is the second of three stacked pull requests for the SQLite rebuild: recurr
 - **Activity** filters and pagination. **Insights:** monthly totals, inline per-category budgets, copying last month's budgets, and Recharts charts loaded only on that screen, with a table alternative.
 - **Plan:** recurring rules (weekly, monthly or yearly, keeping their anchor day). Due entries wait for confirm or skip, and confirming is idempotent per due date. Suggestions come from three or more similar months of history and can be dismissed.
 - **Reminders:** opt-in Web Push (VAPID) for bill reminders, budget alerts at 80% and 100% (a jump straight to 100% sends one alert), and due-entry reviews. Each event is queued once, by a unique key, and sent at most once through a claim step. Notifications respect quiet hours, a master mute, per-type switches and per-rule mute. Events expire when no longer relevant. The scheduler is `server/cli.ts jobs`, run by a systemd timer.
+- **Decide:** a local calculation in `src/lib/purchase.ts` covering available funds, bills due within 30 days, the savings buffer, averages from up to three complete months, an estimated saving-up time, and projected headroom by a target date. It reports the gaps and assumptions it used. The AI explanation endpoint returns "not configured", and the screen shows the exact aggregate summary that would be shared.
 - **PWA:** manifest, PNG and maskable icons, Apple touch icon, and a service worker that precaches static files. The service worker never handles `/api/` and also handles push and notification clicks. An install prompt (Android) and Home Screen steps (iPhone) are in Settings.
 - **Operations:** verified backups via SQLite's backup API, plus integrity and row-count checks, restore with the previous file kept, a JSON export, and systemd units and a tunnel config in `deploy/`. Steps are in `docs/deployment.md`.
 - **Removed:** the Supabase SDK and client, the signup UI, the old dashboard, scaffold assets, `better-auth` (left over from the stopped install), `autoprefixer` and `postcss`.
@@ -21,15 +22,16 @@ This is the second of three stacked pull requests for the SQLite rebuild: recurr
 ## Validation (2026-12-04)
 
 - `npm run lint`: no warnings. `npm run build`: type-checks the app, server, service worker and tests. Recharts is in its own chunk, so quick entry loads only the main bundle (about 72 kB gzipped).
-- `npm test`: 19 passing, split by feature (`server`, `recurring`, `lib`, `monthlyInsights`). They cover sign-in and throttling, no sign-up route, origin checks, idempotent saves, cross-user isolation, budgets, recurring confirmation, reminder dedupe, quiet hours and mutes, and backup and restore.
-- `npm run test:e2e`: 24 Playwright checks across Pixel 7 and desktop sizes, split by feature (`app`, `plan`), plus a 320 px no-sideways-scroll check over every screen in the navigation. They cover sign-in, quick entry, a dropped-response retry, double taps, edit and delete, every screen, service-worker and manifest checks, and axe (no serious or critical issues).
+- `npm test`: 23 passing, split by feature (`server`, `recurring`, `purchases`, `lib`, `monthlyInsights`). They cover sign-in and throttling, no sign-up route, origin checks, idempotent saves, cross-user isolation, budgets, recurring confirmation, reminder dedupe, quiet hours and mutes, purchase calculations, and backup and restore.
+- `npm run test:e2e`: 30 Playwright checks across Pixel 7 and desktop sizes, split by feature (`app`, `plan`, `decide`), plus a 320 px no-sideways-scroll check over every screen in the navigation. They cover sign-in, quick entry, a dropped-response retry, double taps, edit and delete, every screen, service-worker and manifest checks, and axe (no serious or critical issues).
 - Local production build, 4× CPU slowdown, 80 ms round trip: open to amount field ready about 80–150 ms, open to entry data loaded about 170–250 ms, Save to confirmed about 90 ms. These are loopback figures; measure again through the tunnel on a real phone.
 
 ## Next agreed steps
 
 1. The owner reviews and merges the three stacked pull requests in order.
 2. Deploy to the ThinkPad following `docs/deployment.md`, including the backup and restore drill.
-3. Optional later: offline expense writes (queued drafts that reuse their request id).
+3. Choose the AI provider and approve the summary fields before wiring `/api/purchases/explain`.
+4. Optional later: offline expense writes (queued drafts that reuse their request id).
 
 ### Change log
 
@@ -38,7 +40,7 @@ This is the second of three stacked pull requests for the SQLite rebuild: recurr
 - **2026-12-04** — Recorded the owner's fresh-start and private-access decisions and the potential reuse path for the finance calculations.
 - **2026-12-04** — Confirmed `finance.mezbaul.bd` as the initial deployment hostname.
 - **2026-12-04** — Recorded the personal app priorities and revised the proposed stack for installability, purchase guidance, and scheduled reminders.
-- **2026-12-04** — Rebuilt the app on SQLite and Fastify with private owner sign-in, quick entry, an installable PWA, and recurring entries and reminders. Supabase was removed from the running app. Our own session sign-in replaced the proposed Better Auth.
+- **2026-12-04** — Rebuilt the app on SQLite and Fastify with private owner sign-in, quick entry, an installable PWA, recurring entries and reminders, and local purchase guidance. Supabase was removed from the running app. Our own session sign-in replaced the proposed Better Auth.
 - **2026-12-04** — Split the rebuild into three stacked pull requests in the handoff's build order, based on the unmerged Supabase commits so their history and the original migration are kept.
 
 ## Known constraints
