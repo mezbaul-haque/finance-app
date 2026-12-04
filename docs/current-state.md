@@ -42,6 +42,7 @@ The SQLite rebuild is merged into `main` through three stacked pull requests (#1
 - **2026-12-04** — Rebuilt the app on SQLite and Fastify with private owner sign-in, quick entry, an installable PWA, recurring entries and reminders, and local purchase guidance. Supabase was removed from the running app. Our own session sign-in replaced the proposed Better Auth.
 - **2026-12-04** — Split the rebuild into three stacked pull requests in the handoff's build order, based on the unmerged Supabase commits so their history and the original migration are kept.
 - **2026-12-05** — Merged #1, #2 and #3 into `main` in order with merge commits.
+- **2026-12-05** — Deployment prep: Finance gets its own Node 24 in `/opt/finance/node` (the system Node is v22 and `/usr/bin/node` doesn't exist), the guide sources the env file instead of `xargs`, adds Cloudflare Tunnel setup, and backups are written as single self-contained files.
 
 ## Known constraints
 
