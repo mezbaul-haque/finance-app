@@ -12,6 +12,8 @@ import {
   parseCookies, readSession, recordFailure, sessionCookie, verifyPassword,
 } from './auth.ts'
 import { financeRoutes } from './routes/finance.ts'
+import { planRoutes } from './routes/plan.ts'
+import type { PushSender } from './push.ts'
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -29,7 +31,7 @@ export class HttpError extends Error {
   }
 }
 
-export type AppContext = { db: DB; config: Config }
+export type AppContext = { db: DB; config: Config; push: PushSender }
 
 const PUBLIC_API = new Set(['/api/auth/login', '/api/health'])
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
@@ -128,6 +130,7 @@ export function buildApp(context: AppContext): FastifyInstance {
   app.get('/api/session', async request => ({ user: request.user }))
 
   app.register(async instance => financeRoutes(instance, context))
+  app.register(async instance => planRoutes(instance, context))
 
   const staticDir = config.staticDir
   const indexFile = staticDir ? path.join(staticDir, 'index.html') : null

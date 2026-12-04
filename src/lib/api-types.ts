@@ -97,4 +97,6 @@ export type MonthInsights = {
   daily: { day: number; spendingPoisha: number }[]
 }
 
+export type PushStatus = { publicKey: string | null; subscriptions: number }
+
 export type ApiError = { error: string; message: string }

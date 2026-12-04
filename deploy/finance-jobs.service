@@ -1,0 +1,18 @@
+# /etc/systemd/system/finance-jobs.service — queue and deliver due reminders once.
+[Unit]
+Description=Finance reminders and alerts
+
+[Service]
+Type=oneshot
+User=finance
+Group=finance
+WorkingDirectory=/opt/finance/app
+EnvironmentFile=/etc/finance/finance.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node server/cli.ts jobs
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/finance
+UMask=0077

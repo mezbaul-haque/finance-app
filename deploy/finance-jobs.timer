@@ -1,0 +1,11 @@
+# /etc/systemd/system/finance-jobs.timer — every 15 minutes; catches up after sleep.
+[Unit]
+Description=Run Finance reminders every 15 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

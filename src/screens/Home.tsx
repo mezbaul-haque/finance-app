@@ -16,6 +16,12 @@ export default function Home({ data }: { data: Bootstrap | null }) {
       <div className="grid min-w-0 gap-4">
         <h1 className="sr-only">{t('Record and review')}</h1>
         <QuickEntry data={data} />
+        {data && data.dueReviewCount > 0 && (
+          <Link to="/plan" className="flex items-center justify-between rounded-2xl border border-warn/30 bg-warn-soft px-4 py-3 font-semibold text-warn">
+            <span>{t(data.dueReviewCount === 1 ? '{count} recurring entry to review' : '{count} recurring entries to review', { count: data.dueReviewCount })}</span>
+            <span aria-hidden="true">→</span>
+          </Link>
+        )}
         {data && <MonthCard data={data} />}
       </div>
       {data ? <Recent data={data} /> : <Card><p className="text-muted" role="status">{t('Loading your recent activity…')}</p></Card>}

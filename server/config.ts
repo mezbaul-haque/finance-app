@@ -8,6 +8,8 @@ export type Config = {
   allowedOrigins: string[]
   cookieSecure: boolean
   staticDir: string | null
+  vapid: { publicKey: string; privateKey: string; subject: string } | null
+  jobsIntervalSeconds: number
   production: boolean
 }
 
@@ -21,6 +23,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   if (!dbPath) throw new Error('FINANCE_DB_PATH is required in production. Keep the database outside the checkout.')
   const allowedOrigins = (env.APP_ORIGIN ?? `http://127.0.0.1:${port},http://localhost:${port},http://127.0.0.1:5173,http://localhost:5173`)
     .split(',').map(origin => origin.trim()).filter(Boolean)
+  const vapid = env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY
+    ? { publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY, subject: env.VAPID_SUBJECT ?? 'mailto:owner@localhost' }
+    : null
   return {
     dbPath,
     host,
@@ -28,6 +33,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     allowedOrigins,
     cookieSecure: env.COOKIE_SECURE ? env.COOKIE_SECURE === 'true' : production,
     staticDir: env.FINANCE_STATIC_DIR ?? path.join(root, 'dist'),
+    vapid,
+    jobsIntervalSeconds: Number(env.FINANCE_JOBS_INTERVAL_SECONDS ?? 0),
     production,
   }
 }
