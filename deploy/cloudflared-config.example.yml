@@ -1,5 +1,9 @@
-# Cloudflare Tunnel ingress for Finance (merge into the tunnel's config.yml).
+# /etc/cloudflared/config.yml — Cloudflare Tunnel for Finance.
+# Replace <TUNNEL-ID> with the id printed by `cloudflared tunnel create finance`.
 # The app listens on loopback only; the tunnel is its only public path.
+tunnel: <TUNNEL-ID>
+credentials-file: /etc/cloudflared/<TUNNEL-ID>.json
+
 ingress:
   - hostname: finance.mezbaul.bd
     service: http://127.0.0.1:8787

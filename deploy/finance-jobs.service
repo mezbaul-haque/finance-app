@@ -9,7 +9,7 @@ Group=finance
 WorkingDirectory=/opt/finance/app
 EnvironmentFile=/etc/finance/finance.env
 Environment=NODE_ENV=production
-ExecStart=/usr/bin/node server/cli.ts jobs
+ExecStart=/opt/finance/node/bin/node server/cli.ts jobs
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict

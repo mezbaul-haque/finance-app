@@ -142,6 +142,7 @@ test('backup is verified and restore brings back the same records', async () => 
 
   const { file, counts } = await createBackup(db, path.join(dir, 'backups'))
   assert.equal(counts.transactions, 1)
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'backups')), [path.basename(file)], 'a snapshot is one file, with no -wal or -shm beside it')
   run(db, 'DELETE FROM transactions')
   db.close()
 

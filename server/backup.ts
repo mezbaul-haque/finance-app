@@ -31,13 +31,19 @@ export async function createBackup(db: DB, directory: string, keep = 30): Promis
   const file = path.join(directory, `finance-${stamp}.sqlite`)
   await sqliteBackup(db, file)
   fs.chmodSync(file, 0o600)
+  // Make the snapshot one self-contained file: no -wal or -shm files beside it.
+  const snapshot = new DatabaseSync(file)
+  snapshot.exec('PRAGMA journal_mode = DELETE')
+  snapshot.close()
   const counts = verifyDatabaseFile(file)
   const expected = tableCounts(db)
   for (const table of TABLES) {
     if (counts[table] !== expected[table]) throw new Error(`Backup row count for ${table} is ${counts[table]}, expected ${expected[table]}.`)
   }
   const snapshots = fs.readdirSync(directory).filter(name => /^finance-.+\.sqlite$/.test(name)).sort()
-  for (const old of snapshots.slice(0, Math.max(0, snapshots.length - keep))) fs.rmSync(path.join(directory, old))
+  for (const old of snapshots.slice(0, Math.max(0, snapshots.length - keep))) {
+    for (const suffix of ['', '-wal', '-shm']) fs.rmSync(path.join(directory, old + suffix), { force: true })
+  }
   return { file, counts }
 }
 
