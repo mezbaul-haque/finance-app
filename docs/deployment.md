@@ -120,13 +120,52 @@ Then check:
 
 ## Updating
 
+Every copy on this machine runs the same code from `/opt/finance/app`, so one update covers all of them. After a change is merged into `main`:
+
 ```bash
-cd /opt/finance/app && sudo git pull --ff-only
-sudo env PATH=/opt/finance/node/bin:/usr/bin:/bin npm ci
-sudo env PATH=/opt/finance/node/bin:/usr/bin:/bin npm run build
-sudo env PATH=/opt/finance/node/bin:/usr/bin:/bin npm prune --omit=dev
-finance-cli backup
-sudo systemctl restart finance
+sudo /opt/finance/app/deploy/update.sh
 ```
 
-Migrations run automatically on start, inside a transaction, and each runs only once.
+It pulls `main`, installs and builds once, backs up every copy, restarts each one and checks its health. Schema changes ship as new files in `server/migrations/`; each copy applies them to its own database when it restarts, inside a transaction, and each runs only once. Records are never copied between copies.
+
+Run admin commands with `sudo /opt/finance/app/deploy/finance-cli <command>`, or with `--copy <name> <command>` for an additional copy.
+
+## Additional copies (for example, for Nawsad)
+
+An additional copy is a separate Finance with its own owner, system user, database, backups, push keys, port and hostname. It shares only the code. Its data is invisible to the other copies through the app. Whoever has `sudo` on this machine can still read its database file, so the person using it is trusting the host. For data the host can't read, run a copy on a machine they control by following steps 1 to 7 there.
+
+Set `NAME`, `PORT` (unused, and not 8788, which the browser tests use) and `DOMAIN` for the copy:
+
+```bash
+NAME=nawsad; PORT=8790; DOMAIN=finance.nawsad.bd
+sudo useradd --system --home /var/lib/finance-$NAME --shell /usr/sbin/nologin finance-$NAME
+sudo install -d -o finance-$NAME -g finance-$NAME -m 0700 /var/lib/finance-$NAME /var/lib/finance-$NAME/backups
+sudo install -d -o root -g finance-$NAME -m 0750 /etc/finance-$NAME
+sudo install -m 0640 -o root -g finance-$NAME /dev/null /etc/finance-$NAME/finance.env
+KEYS=$(/opt/finance/node/bin/node /opt/finance/app/server/cli.ts vapid-keys 2>/dev/null | grep -E '^VAPID_(PUBLIC|PRIVATE)_KEY=')
+{ grep -v '^VAPID_' /opt/finance/app/deploy/finance.env.example \
+    | sed -e "s#^FINANCE_DB_PATH=.*#FINANCE_DB_PATH=/var/lib/finance-$NAME/finance.sqlite#" \
+          -e "s#^FINANCE_BACKUP_DIR=.*#FINANCE_BACKUP_DIR=/var/lib/finance-$NAME/backups#" \
+          -e "s#^PORT=.*#PORT=$PORT#" -e "s#^APP_ORIGIN=.*#APP_ORIGIN=https://$DOMAIN#"
+  echo "$KEYS"; echo "VAPID_SUBJECT=https://$DOMAIN"; } | sudo tee /etc/finance-$NAME/finance.env >/dev/null
+unset KEYS
+
+sudo /opt/finance/app/deploy/finance-cli --copy $NAME create-owner --email <their email> --name "<their name>"
+sudo /opt/finance/app/deploy/finance-cli --copy $NAME backup
+
+cd /opt/finance/app
+sudo cp deploy/finance@.service deploy/finance-jobs@.service deploy/finance-jobs@.timer \
+        deploy/finance-backup@.service deploy/finance-backup@.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now finance@$NAME finance-jobs@$NAME.timer finance-backup@$NAME.timer
+curl -s http://127.0.0.1:$PORT/api/health          # {"ok":true}
+```
+
+Publish it through the same tunnel when the hostname's zone is in the same Cloudflare account as the tunnel. Add a rule above the final `http_status:404` line in `/etc/cloudflared/config.yml`:
+
+```yaml
+  - hostname: finance.nawsad.bd
+    service: http://127.0.0.1:8790
+```
+
+Then add a proxied DNS record in that zone: `CNAME finance → <TUNNEL-ID>.cfargotunnel.com`. `cloudflared tunnel route dns` creates records only in the zone chosen at `tunnel login`, so add this one in the dashboard. Restart the tunnel with `sudo systemctl restart cloudflared`. If the zone is in a different Cloudflare account, it needs its own tunnel created from that account instead.

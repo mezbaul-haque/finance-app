@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Run a Finance admin command for one copy, as that copy's system user and with its environment.
+#   sudo /opt/finance/app/deploy/finance-cli <command> [options]                 # the primary copy
+#   sudo /opt/finance/app/deploy/finance-cli --copy <name> <command> [options]   # an additional copy
+set -euo pipefail
+
+copy=""
+if [[ "${1:-}" == "--copy" ]]; then
+  copy="${2:-}"
+  shift 2 || true
+  [[ "$copy" =~ ^[a-z][a-z0-9-]*$ ]] || { echo "Copy names use lowercase letters, digits and dashes: '$copy'" >&2; exit 2; }
+fi
+if [[ -z "$copy" ]]; then
+  user=finance
+  env_file=/etc/finance/finance.env
+else
+  user="finance-$copy"
+  env_file="/etc/finance-$copy/finance.env"
+fi
+[[ -r "$env_file" ]] || { echo "Can't read $env_file. Run with sudo, and check the copy name." >&2; exit 1; }
+
+exec sudo -u "$user" bash -c 'set -a; . "$1"; set +a; shift; cd /opt/finance/app && NODE_ENV=production exec /opt/finance/node/bin/node server/cli.ts "$@"' finance-cli "$env_file" "$@"
