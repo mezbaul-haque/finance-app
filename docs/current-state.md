@@ -1,10 +1,10 @@
 # Current state
 
-Last updated: 2026-12-04
+Last updated: 2026-12-05
 
 ## Status
 
-The SQLite rebuild is split into three stacked pull requests: the server, sign-in, quick entry and PWA; then recurring entries and reminders; then purchase guidance. Each passes its checks on its own. None is merged or deployed yet. Supabase is no longer used by the app. The original migration in `supabase/migrations/` is kept for history.
+The SQLite rebuild is merged into `main` through three stacked pull requests (#1 server, sign-in, quick entry and PWA; #2 recurring entries and reminders; #3 purchase guidance). It is not deployed yet. Supabase is no longer used by the app. The original migration in `supabase/migrations/` is kept for history.
 
 ## Completed
 
@@ -28,10 +28,9 @@ The SQLite rebuild is split into three stacked pull requests: the server, sign-i
 
 ## Next agreed steps
 
-1. The owner reviews and merges the three stacked pull requests in order.
-2. Deploy to the ThinkPad following `docs/deployment.md`, including the backup and restore drill.
-3. Choose the AI provider and approve the summary fields before wiring `/api/purchases/explain`.
-4. Optional later: offline expense writes (queued drafts that reuse their request id).
+1. Deploy to the ThinkPad following `docs/deployment.md`, including the backup and restore drill.
+2. Choose the AI provider and approve the summary fields before wiring `/api/purchases/explain`.
+3. Optional later: offline expense writes (queued drafts that reuse their request id).
 
 ### Change log
 
@@ -42,6 +41,7 @@ The SQLite rebuild is split into three stacked pull requests: the server, sign-i
 - **2026-12-04** — Recorded the personal app priorities and revised the proposed stack for installability, purchase guidance, and scheduled reminders.
 - **2026-12-04** — Rebuilt the app on SQLite and Fastify with private owner sign-in, quick entry, an installable PWA, recurring entries and reminders, and local purchase guidance. Supabase was removed from the running app. Our own session sign-in replaced the proposed Better Auth.
 - **2026-12-04** — Split the rebuild into three stacked pull requests in the handoff's build order, based on the unmerged Supabase commits so their history and the original migration are kept.
+- **2026-12-05** — Merged #1, #2 and #3 into `main` in order with merge commits.
 
 ## Known constraints
 
