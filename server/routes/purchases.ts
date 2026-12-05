@@ -7,6 +7,7 @@ import * as s from '../schemas.ts'
 import { getSettings, listAccounts } from '../finance.ts'
 import { getPurchase, listPurchases, monthHistory, upcomingBills } from '../purchases.ts'
 import { userToday } from './finance.ts'
+import { fundsBreakdown } from '../../src/lib/accounts.ts'
 import { addDays, isValidDate } from '../../src/lib/dates.ts'
 import type { PurchaseEvaluation, PurchaseStatus } from '../../src/lib/purchase.ts'
 import { analyzePurchase, BILL_WINDOW_DAYS, explanationSummary } from '../../src/lib/purchase.ts'
@@ -16,15 +17,20 @@ type Req<Body = unknown, Params = unknown> = FastifyRequest<{ Body: Body; Params
 export async function purchaseRoutes(app: FastifyInstance, { db }: AppContext) {
   // ---- Purchase guidance --------------------------------------------------------
 
-  const evaluate = (userId: string, title: string, pricePoisha: number, desiredBy: string | null): PurchaseEvaluation => {
+  const evaluate = (userId: string, title: string, pricePoisha: number, desiredBy: string | null, usableRestrictedIds: string[] = []): PurchaseEvaluation => {
     const settings = getSettings(db, userId)
     const today = userToday(db, userId)
     const accounts = listAccounts(db, userId).filter(account => !account.isArchived)
+    const funds = fundsBreakdown(accounts, usableRestrictedIds)
     const analysis = analyzePurchase({
       pricePoisha,
       today,
       desiredBy,
-      availableFundsPoisha: accounts.reduce((sum, account) => sum + account.balancePoisha, 0),
+      availableFundsPoisha: funds.availablePoisha,
+      heldByMinimumPoisha: funds.heldByMinimumPoisha,
+      restrictedExcludedPoisha: funds.restrictedExcludedPoisha,
+      restrictedIncludedPoisha: funds.restrictedIncludedPoisha,
+      owedPoisha: funds.owedPoisha,
       accountCount: accounts.length,
       savingsBufferPoisha: settings.savingsBufferPoisha,
       history: monthHistory(db, userId, today),
@@ -34,10 +40,10 @@ export async function purchaseRoutes(app: FastifyInstance, { db }: AppContext) {
   }
 
   app.post('/api/purchases/evaluate', {
-    schema: { body: s.object({ title: { type: 'string', maxLength: 120 }, pricePoisha: s.amount, desiredBy: s.nullableDate }, ['pricePoisha']) },
-  }, async (request: Req<{ title?: string; pricePoisha: number; desiredBy?: string | null }>) => {
+    schema: { body: s.object({ title: { type: 'string', maxLength: 120 }, pricePoisha: s.amount, desiredBy: s.nullableDate, usableRestrictedAccountIds: { type: 'array', maxItems: 50, items: s.id } }, ['pricePoisha']) },
+  }, async (request: Req<{ title?: string; pricePoisha: number; desiredBy?: string | null; usableRestrictedAccountIds?: string[] }>) => {
     if (request.body.desiredBy && !isValidDate(request.body.desiredBy)) throw new HttpError(400, 'invalid_date', 'Choose a valid date.')
-    return evaluate(request.user.id, request.body.title?.trim() || 'Purchase', request.body.pricePoisha, request.body.desiredBy ?? null)
+    return evaluate(request.user.id, request.body.title?.trim() || 'Purchase', request.body.pricePoisha, request.body.desiredBy ?? null, request.body.usableRestrictedAccountIds)
   })
 
   app.get('/api/purchases', async request => ({ purchases: listPurchases(db, request.user.id) }))
@@ -74,10 +80,12 @@ export async function purchaseRoutes(app: FastifyInstance, { db }: AppContext) {
     return { id: request.params.id }
   })
 
-  app.get('/api/purchases/:id/evaluation', { schema: { params: s.idParams } }, async (request: Req<unknown, { id: string }>) => {
+  app.get('/api/purchases/:id/evaluation', {
+    schema: { params: s.idParams, querystring: { type: 'object', additionalProperties: false, properties: { restricted: { type: 'string', maxLength: 2000 } } } },
+  }, async (request: FastifyRequest<{ Params: { id: string }; Querystring: { restricted?: string } }>) => {
     const purchase = getPurchase(db, request.user.id, request.params.id)
     if (!purchase) throw new HttpError(404, 'not_found', 'That purchase was not found.')
-    return evaluate(request.user.id, purchase.title, purchase.pricePoisha, purchase.desiredBy)
+    return evaluate(request.user.id, purchase.title, purchase.pricePoisha, purchase.desiredBy, request.query.restricted?.split(',').filter(Boolean) ?? [])
   })
 
   // The model provider and what data may be shared are still undecided, so no request leaves the server.

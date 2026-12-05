@@ -1,18 +1,16 @@
 import { useI18n } from '../app/i18n'
 import { useState, useSyncExternalStore } from 'react'
 import type { FormEvent } from 'react'
-import type { Account, AccountKind, Category, Kind } from '../lib/api-types'
-import { ACCOUNT_KINDS } from '../lib/api-types'
-import { parseSignedAmountToPoisha, poishaToInput } from '../lib/money'
+import type { Category, Kind } from '../lib/api-types'
 import { api, errorMessage } from '../app/api'
 import { useData, useStore } from '../app/store'
 import { perfSamples } from '../app/perf'
 import { canPromptInstall, isIos, isStandalone, onInstallChange, promptInstall } from '../app/pwa'
-import { Button, Card, Field, Modal, Money, Notice, PageTitle } from '../components/ui'
+import { Button, Card, Notice, PageTitle } from '../components/ui'
 import Notifications from './settings/Notifications'
 import SavingsBuffer from './settings/SavingsBuffer'
+import Accounts from './settings/Accounts'
 
-const KIND_TEXT: Record<AccountKind, string> = { cash: 'Cash', bank: 'Bank', mobile_wallet: 'Mobile wallet', credit_card: 'Credit card', other: 'Other' }
 export default function Settings() {
   const { t } = useI18n()
   const data = useData()
@@ -71,84 +69,6 @@ function Install() {
         <p className="text-sm text-muted">{t('In Chrome on Android, open the ⋮ menu and choose')} <strong>{t('Install app')}</strong> {t('or')} <strong>{t('Add to Home screen')}</strong>.</p>
       )}
     </Card>
-  )
-}
-
-function Accounts() {
-  const { t, accountLabel } = useI18n()
-  const data = useData()
-  const [editing, setEditing] = useState<Partial<Account> | null>(null)
-  const total = data.accounts.filter(account => !account.isArchived).reduce((sum, account) => sum + account.balancePoisha, 0)
-  return (
-    <Card aria-labelledby="accounts-title">
-      <div className="mb-2 flex items-center justify-between">
-        <h2 id="accounts-title" className="font-bold">{t('Accounts')}</h2>
-        <Button size="sm" variant="ghost" onClick={() => setEditing({ kind: 'bank', openingBalancePoisha: 0 })}>{t('Add account')}</Button>
-      </div>
-      <ul className="divide-y divide-line/70">
-        {data.accounts.map(account => (
-          <li key={account.id}>
-            <button type="button" onClick={() => setEditing(account)} className={`flex w-full items-center justify-between gap-3 py-2.5 text-left ${account.isArchived ? 'opacity-55' : ''}`}>
-              <span><span className="font-semibold">{accountLabel(account)}</span><span className="block text-sm text-muted">{t(KIND_TEXT[account.kind])}{account.isArchived ? ` · ${t('Archived')}` : ''}</span></span>
-              <Money poisha={account.balancePoisha} className="font-semibold" />
-            </button>
-          </li>
-        ))}
-      </ul>
-      <p className="mt-2 flex justify-between border-t border-line pt-2 text-sm"><span className="text-muted">{t('Total in active accounts')}</span><Money poisha={total} className="font-semibold" /></p>
-      <p className="mt-1 text-xs text-muted">{t('Balance = opening balance + income − expenses + transfers in − transfers out.')}</p>
-      <Modal open={!!editing} onClose={() => setEditing(null)} title={editing?.id ? t('Edit account') : t('New account')}>
-        {editing && <AccountForm key={editing.id ?? 'new'} account={editing} onDone={() => setEditing(null)} />}
-      </Modal>
-    </Card>
-  )
-}
-
-function AccountForm({ account, onDone }: { account: Partial<Account>; onDone: () => void }) {
-  const { t, report } = useI18n()
-  const { accountChanged } = useStore()
-  const [name, setName] = useState(account.name ?? '')
-  const [kind, setKind] = useState<AccountKind>(account.kind ?? 'bank')
-  const [opening, setOpening] = useState(account.openingBalancePoisha ? `${account.openingBalancePoisha < 0 ? '-' : ''}${poishaToInput(Math.abs(account.openingBalancePoisha))}` : '0')
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const save = async (patch: Record<string, unknown>) => {
-    setBusy(true)
-    setError('')
-    try {
-      const result = await api<{ account: Account }>(account.id ? 'PATCH' : 'POST', account.id ? `/api/accounts/${account.id}` : '/api/accounts', patch)
-      accountChanged(result.account)
-      onDone()
-    } catch (cause) {
-      setError(errorMessage(cause))
-      setBusy(false)
-    }
-  }
-  return (
-    <form className="grid gap-4" noValidate onSubmit={event => {
-      event.preventDefault()
-      const openingBalancePoisha = parseSignedAmountToPoisha(opening)
-      if (!name.trim()) return setError('Name the account.')
-      if (openingBalancePoisha === null) return setError('Enter the opening balance, or 0.')
-      void save({ name: name.trim(), kind, openingBalancePoisha })
-    }}>
-      <Field label={t('Name')}>{id => <input id={id} className="field" value={name} maxLength={80} onChange={event => setName(event.target.value)} placeholder={t('City Bank, bKash, Wallet…')} />}</Field>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label={t('Type')}>{id => (
-          <select id={id} className="field" value={kind} onChange={event => setKind(event.target.value as AccountKind)}>
-            {ACCOUNT_KINDS.map(option => <option key={option} value={option}>{t(KIND_TEXT[option])}</option>)}
-          </select>
-        )}</Field>
-        <Field label={t('Opening balance (৳)')} hint={t('What it held before your first record here.')}>{(id, hint) => <input id={id} aria-describedby={hint} className="field tabular" inputMode="decimal" value={opening} onChange={event => setOpening(event.target.value)} />}</Field>
-      </div>
-      {error && <Notice kind="error">{report(error)}</Notice>}
-      <div className="flex flex-wrap justify-between gap-2">
-        {account.id ? (
-          <Button variant={account.isArchived ? 'secondary' : 'danger'} disabled={busy} onClick={() => void save({ isArchived: !account.isArchived })}>{account.isArchived ? t('Restore') : t('Archive')}</Button>
-        ) : <span />}
-        <Button type="submit" variant="primary" disabled={busy}>{t('Save')}</Button>
-      </div>
-    </form>
   )
 }
 

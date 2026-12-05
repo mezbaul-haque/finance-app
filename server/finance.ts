@@ -123,11 +123,18 @@ export function affectedBy(db: DB, userId: string, records: (Pick<Transaction, '
   }
 }
 
-type AccountRow = { id: string; name: string; kind: AccountKind; opening_balance_poisha: number; is_archived: number }
+type AccountRow = {
+  id: string; name: string; kind: AccountKind; opening_balance_poisha: number; is_archived: number
+  minimum_balance_poisha: number; is_restricted: number; restriction_note: string | null
+}
+export const ACCOUNT_COLUMNS = 'id, name, kind, opening_balance_poisha, is_archived, minimum_balance_poisha, is_restricted, restriction_note'
 export function listAccounts(db: DB, userId: string): Account[] {
   const balances = new Map(accountBalances(db, userId).map(row => [row.id, row.balancePoisha]))
-  return all<AccountRow>(db, 'SELECT id, name, kind, opening_balance_poisha, is_archived FROM accounts WHERE user_id = ? ORDER BY is_archived, created_at', userId)
-    .map(row => ({ id: row.id, name: row.name, kind: row.kind, openingBalancePoisha: row.opening_balance_poisha, balancePoisha: balances.get(row.id) ?? row.opening_balance_poisha, isArchived: !!row.is_archived }))
+  return all<AccountRow>(db, `SELECT ${ACCOUNT_COLUMNS} FROM accounts WHERE user_id = ? ORDER BY is_archived, created_at`, userId)
+    .map(row => ({
+      id: row.id, name: row.name, kind: row.kind, openingBalancePoisha: row.opening_balance_poisha, balancePoisha: balances.get(row.id) ?? row.opening_balance_poisha,
+      minimumBalancePoisha: row.minimum_balance_poisha, isRestricted: !!row.is_restricted, restrictionNote: row.restriction_note, isArchived: !!row.is_archived,
+    }))
 }
 
 type CategoryRow = { id: string; name: string; kind: Kind; color: string; is_archived: number; uses: number }
