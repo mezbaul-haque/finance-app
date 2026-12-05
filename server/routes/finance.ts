@@ -12,6 +12,7 @@ import {
 import type { AccountInput, AccountResult, Bootstrap, Kind, MonthInsights, Settings, TransactionInput, TransactionResult } from '../../src/lib/api-types.ts'
 import { isValidDate, isValidMonth, monthOf, todayIn } from '../../src/lib/dates.ts'
 import { summarizeMonth } from '../../src/lib/monthlyInsights.ts'
+import { TIPS } from '../../src/lib/tips.ts'
 
 type Req<Body = unknown, Params = unknown, Query = unknown> = FastifyRequest<{ Body: Body; Params: Params; Querystring: Query }>
 
@@ -81,6 +82,7 @@ export async function financeRoutes(app: FastifyInstance, { db }: AppContext) {
       month: monthTotals(db, userId, monthOf(today)),
       categoryMonths: categoryMonths(db, userId, monthOf(today)),
       cards: cardSummaries(db, userId),
+      dismissedTips: all<{ key: string }>(db, "SELECT substr(suggestion_key, 5) AS key FROM dismissed_suggestions WHERE user_id = ? AND suggestion_key LIKE 'tip:%'", userId).map(row => row.key),
       dueReviewCount: dueReviewCount(db, userId, today),
     }
   })
@@ -282,6 +284,16 @@ export async function financeRoutes(app: FastifyInstance, { db }: AppContext) {
     run(db, "UPDATE categories SET name = ?, color = ?, is_archived = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE user_id = ? AND id = ?",
       name, request.body.color ?? current.color, (request.body.isArchived ?? !!current.is_archived) ? 1 : 0, userId, request.params.id)
     return { category: listCategories(db, userId, userToday(db, userId)).find(category => category.id === request.params.id) }
+  })
+
+  // ---- Tips -------------------------------------------------------------------
+
+  const tipIds = Object.values(TIPS).flat().map(tip => tip.id)
+  app.post('/api/tips/dismiss', {
+    schema: { body: s.object({ id: { type: 'string', enum: tipIds } }, ['id']) },
+  }, async (request: Req<{ id: string }>) => {
+    run(db, 'INSERT INTO dismissed_suggestions (user_id, suggestion_key) VALUES (?, ?) ON CONFLICT DO NOTHING', request.user.id, `tip:${request.body.id}`)
+    return { ok: true }
   })
 
   // ---- Settings -------------------------------------------------------------

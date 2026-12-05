@@ -137,6 +137,8 @@ export type Bootstrap = {
   month: MonthTotals
   categoryMonths: CategoryMonth[]
   cards: CardSummary[]
+  /** Ids of tips the owner chose to hide. */
+  dismissedTips: string[]
   dueReviewCount: number
 }
 

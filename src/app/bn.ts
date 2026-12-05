@@ -490,4 +490,13 @@ export const bangla: Readonly<Record<string, string>> = {
   "about {count} months": "প্রায় {count} মাস",
   "Add recurring entry": "নিয়মিত লেনদেন যোগ করুন",
   "Record a full month to see how long it would take at your usual pace.": "আপনার স্বাভাবিক গতিতে কত সময় লাগবে দেখতে একটি পুরো মাসের হিসাব লিখুন।",
+  "General guidance from the source, not advice for your situation.": "এটি উৎসের সাধারণ নির্দেশনা, আপনার পরিস্থিতির জন্য পরামর্শ নয়।",
+  "Hide this tip": "এই টিপস লুকান",
+  "Original text": "মূল লেখা",
+  "Tip": "টিপস",
+  "Translated from English": "ইংরেজি থেকে অনূদিত",
+  "Shown because a credit card statement is waiting to be paid.": "দেখানো হচ্ছে কারণ একটি ক্রেডিট কার্ডের স্টেটমেন্ট পরিশোধের অপেক্ষায়।",
+  "Shown because you haven’t set a savings buffer yet.": "দেখানো হচ্ছে কারণ আপনি এখনো সুরক্ষিত সঞ্চয় নির্ধারণ করেননি।",
+  "Shown because a category is over its budget this month.": "দেখানো হচ্ছে কারণ এই মাসে একটি খাত বাজেট ছাড়িয়েছে।",
+  "A general saving tip.": "সঞ্চয়ের একটি সাধারণ টিপস।",
 }
