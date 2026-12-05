@@ -16,11 +16,14 @@ const STATUS_STYLE = {
 const DECISION_TEXT: Record<PurchaseStatus, string> = { considering: 'Considering', bought: 'Bought', skipped: 'Skipped', deferred: 'Later' }
 
 export default function Decide() {
-  const { t, money: formatBDT, date: formatDisplayDate, report } = useI18n()
+  const { t, money: formatBDT, date: formatDisplayDate, report, accountLabel } = useI18n()
   const data = useData()
   const [title, setTitle] = useState('')
   const [price, setPrice] = useState('')
   const [desiredBy, setDesiredBy] = useState('')
+  const restrictedAccounts = data.accounts.filter(account => account.isRestricted && !account.isArchived)
+  const [usableRestricted, setUsableRestricted] = useState<string[]>([])
+  const usable = usableRestricted.filter(id => restrictedAccounts.some(account => account.id === id))
   const [evaluation, setEvaluation] = useState<{ title: string; result: PurchaseEvaluation; pricePoisha: number; desiredBy: string | null; savedId?: string } | null>(null)
   const [purchases, setPurchases] = useState<Purchase[] | null>(null)
   const [busy, setBusy] = useState(false)
@@ -37,7 +40,7 @@ export default function Decide() {
     setBusy(true)
     setError('')
     try {
-      const result = await api<PurchaseEvaluation>('POST', '/api/purchases/evaluate', { title: title.trim() || undefined, pricePoisha, desiredBy: desiredBy || null })
+      const result = await api<PurchaseEvaluation>('POST', '/api/purchases/evaluate', { title: title.trim() || undefined, pricePoisha, desiredBy: desiredBy || null, usableRestrictedAccountIds: usable })
       setEvaluation({ title: title.trim() || 'This purchase', result, pricePoisha, desiredBy: desiredBy || null })
     } catch (cause) {
       setError(errorMessage(cause))
@@ -49,7 +52,8 @@ export default function Decide() {
   async function revisit(purchase: Purchase) {
     setError('')
     try {
-      const result = await api<PurchaseEvaluation>('GET', `/api/purchases/${purchase.id}/evaluation`)
+      const query = usable.length ? `?restricted=${usable.join(',')}` : ''
+      const result = await api<PurchaseEvaluation>('GET', `/api/purchases/${purchase.id}/evaluation${query}`)
       setEvaluation({ title: purchase.title, result, pricePoisha: purchase.pricePoisha, desiredBy: purchase.desiredBy, savedId: purchase.id })
       window.scrollTo({ top: 0, behavior: 'smooth' })
     } catch (cause) {
@@ -97,6 +101,18 @@ export default function Decide() {
               <Field label={t('What is it?')}>{id => <input id={id} className="field" value={title} maxLength={120} placeholder={t('Fridge, phone, laptop…')} onChange={event => setTitle(event.target.value)} />}</Field>
               <Field label={t('Price (৳)')}>{id => <input id={id} className="field tabular" inputMode="decimal" value={price} placeholder="65000" onChange={event => setPrice(event.target.value)} />}</Field>
               <Field label={t('Want it by')} hint={t('Optional. Shows where you’d stand by then if your averages hold.')}>{(id, hint) => <input id={id} aria-describedby={hint} type="date" className="field" min={data.today} value={desiredBy} onChange={event => setDesiredBy(event.target.value)} />}</Field>
+              {restrictedAccounts.length > 0 && (
+                <fieldset className="grid gap-1.5">
+                  <legend className="mb-1 text-sm font-semibold">{t('Does this shop accept any of these?')}</legend>
+                  {restrictedAccounts.map(account => (
+                    <label key={account.id} className="flex items-start gap-2 text-sm">
+                      <input type="checkbox" className="mt-1 size-4" checked={usable.includes(account.id)}
+                        onChange={event => setUsableRestricted(current => event.target.checked ? [...current, account.id] : current.filter(id => id !== account.id))} />
+                      <span><span className="font-semibold">{accountLabel(account)}</span>{account.restrictionNote && <span className="block text-muted">{account.restrictionNote}</span>}</span>
+                    </label>
+                  ))}
+                </fieldset>
+              )}
               {error && <Notice kind="error">{report(error)}</Notice>}
               <Button type="submit" variant="primary" disabled={busy}>{busy ? t('Checking…') : t('Check the impact')}</Button>
             </form>
@@ -141,7 +157,7 @@ function Result({ evaluation, today, onSave }: { evaluation: { title: string; re
   const { t, money: formatBDT, date: formatDisplayDate, month: formatMonth, report, number } = useI18n()
   const { analysis, explanationSummary, explanationAvailable } = evaluation.result
   const rows: [string, number, string?][] = [
-    [t('Available in your accounts'), analysis.availableFundsPoisha],
+    [t('Available to spend'), analysis.availableFundsPoisha],
     [t('Bills due in the next 30 days'), -analysis.billsDueSoonPoisha],
     [evaluation.title, -analysis.pricePoisha],
   ]

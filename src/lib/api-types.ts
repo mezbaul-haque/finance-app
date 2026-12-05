@@ -26,7 +26,23 @@ export type Account = {
   kind: AccountKind
   openingBalancePoisha: number
   balancePoisha: number
+  /** The bank won't let the balance go below this. 0 when there's no minimum. */
+  minimumBalancePoisha: number
+  /** Can't be cashed out; only pays where it's accepted (loyalty points, merchant-only wallets). */
+  isRestricted: boolean
+  /** Where a restricted balance can be used. */
+  restrictionNote: string | null
   isArchived: boolean
+}
+
+export type AccountInput = {
+  name: string
+  kind: AccountKind
+  openingBalancePoisha?: number
+  minimumBalancePoisha?: number
+  isRestricted?: boolean
+  restrictionNote?: string | null
+  isArchived?: boolean
 }
 
 export type Category = {

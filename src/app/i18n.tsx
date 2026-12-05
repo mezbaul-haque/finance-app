@@ -18,6 +18,10 @@ const reportPatterns = [
   [/^Bills due within (\d+) days \(by (\d{4}-\d{2}-\d{2})\) are reserved before the purchase\.$/, 'Bills due within {days} days (by {date}) are reserved before the purchase.', ['days', 'date']],
   [/^Monthly averages use up to (\d+) recent complete months that have records; the current month is excluded\.$/, 'Monthly averages use up to {count} recent complete months that have records; the current month is excluded.', ['count']],
   [/^Request failed \((\d+)\)\.$/, 'Request failed ({status}).', ['status']],
+  [/^(৳[\d,]+) is held as minimum balances your banks require and isn’t counted\.$/, '{amount} is held as minimum balances your banks require and isn’t counted.', ['amount']],
+  [/^(৳[\d,]+) in restricted accounts isn’t counted\. Tick an account if this shop accepts it\.$/, '{amount} in restricted accounts isn’t counted. Tick an account if this shop accepts it.', ['amount']],
+  [/^(৳[\d,]+) from restricted accounts is counted because you said this shop accepts it\.$/, '{amount} from restricted accounts is counted because you said this shop accepts it.', ['amount']],
+  [/^(৳[\d,]+) you owe \(such as credit card balances\) is subtracted from available funds\.$/, '{amount} you owe (such as credit card balances) is subtracted from available funds.', ['amount']],
 ] as const
 
 function createI18n(language: Language) {
@@ -45,6 +49,7 @@ function createI18n(language: Language) {
       if (match) {
         const values = Object.fromEntries(keys.map((key, index) => {
           const value = match[index + 1]
+          if (key === 'amount') return [key, money(Number(value.replace(/[৳,]/g, '')) * 100, { whole: true })]
           return [key, key === 'date' ? date(value) : key === 'months' ? value.split(', ').map(month).join(', ') : Number(value)]
         }))
         return t(message, values)

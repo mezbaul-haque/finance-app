@@ -15,6 +15,11 @@ export type PurchaseInputs = {
   desiredBy: string | null
   availableFundsPoisha: number
   accountCount: number
+  /** Explains what availableFundsPoisha leaves out; all optional and 0 by default. */
+  heldByMinimumPoisha?: number
+  restrictedExcludedPoisha?: number
+  restrictedIncludedPoisha?: number
+  owedPoisha?: number
   savingsBufferPoisha: number | null
   /** Complete months before the current one, most recent first. */
   history: MonthHistory[]
@@ -48,6 +53,9 @@ export type PurchaseAnalysis = {
   gaps: Gap[]
   assumptions: string[]
 }
+
+/** "৳1,234" for messages that are matched and translated by pattern. */
+const bdt = (poisha: number) => `৳${Math.round(poisha / 100).toLocaleString('en-US')}`
 
 const average = (values: number[]) => (values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length) : null)
 
@@ -97,10 +105,14 @@ export function analyzePurchase(input: PurchaseInputs): PurchaseAnalysis {
   const emptyMonths = input.history.slice(0, HISTORY_MONTHS).filter(month => month.transactionCount === 0).map(month => month.month)
   if (emptyMonths.length && recorded.length) gaps.push({ severity: 'info', text: `No transactions are recorded for ${emptyMonths.join(', ')}; those months are left out of the averages.` })
   if (recorded.length && recorded.every(month => month.incomePoisha === 0)) gaps.push({ severity: 'warning', text: 'No income is recorded in the months used, so saving-up estimates are unavailable.' })
+  if (input.heldByMinimumPoisha) gaps.push({ severity: 'info', text: `${bdt(input.heldByMinimumPoisha)} is held as minimum balances your banks require and isn’t counted.` })
+  if (input.restrictedExcludedPoisha) gaps.push({ severity: 'info', text: `${bdt(input.restrictedExcludedPoisha)} in restricted accounts isn’t counted. Tick an account if this shop accepts it.` })
+  if (input.restrictedIncludedPoisha) gaps.push({ severity: 'info', text: `${bdt(input.restrictedIncludedPoisha)} from restricted accounts is counted because you said this shop accepts it.` })
+  if (input.owedPoisha) gaps.push({ severity: 'info', text: `${bdt(input.owedPoisha)} you owe (such as credit card balances) is subtracted from available funds.` })
   if (input.upcomingBills.length === 0) gaps.push({ severity: 'info', text: 'No recurring bills are set up, so nothing is reserved for upcoming bills.' })
 
   const assumptions = [
-    'Available funds are each account’s opening balance plus recorded income minus recorded expenses. Transfers between your accounts move money but don’t change the total.',
+    'Available funds are what you can spend: each account’s balance above its minimum, minus what you owe. Restricted balances count only where you say they’re accepted. Transfers between your accounts don’t change the total.',
     `Bills due within ${BILL_WINDOW_DAYS} days (by ${windowEnd}) are reserved before the purchase.`,
     `Monthly averages use up to ${HISTORY_MONTHS} recent complete months that have records; the current month is excluded.`,
     'Saving-up estimates assume your average monthly net income continues unchanged.',

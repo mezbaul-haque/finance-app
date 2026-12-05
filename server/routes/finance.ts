@@ -9,7 +9,7 @@ import {
   affectedBy, allTransfers, categoryMonths, dueReviewCount, getSettings, getTransaction, getTransactionByRequestId, listAccounts, listCategories,
   listTransactions, listTransfers, monthTotals, recentTransactions, TRANSACTION_COLUMNS,
 } from '../finance.ts'
-import type { AccountKind, Bootstrap, Kind, MonthInsights, Settings, TransactionInput, TransactionResult } from '../../src/lib/api-types.ts'
+import type { AccountInput, Bootstrap, Kind, MonthInsights, Settings, TransactionInput, TransactionResult } from '../../src/lib/api-types.ts'
 import { isValidDate, isValidMonth, monthOf, todayIn } from '../../src/lib/dates.ts'
 import { summarizeMonth } from '../../src/lib/monthlyInsights.ts'
 
@@ -199,30 +199,38 @@ export async function financeRoutes(app: FastifyInstance, { db }: AppContext) {
 
   const accountKind = { type: 'string', enum: ['cash', 'bank', 'mobile_wallet', 'credit_card', 'other'] }
 
+  const accountFields = {
+    name: s.name, kind: accountKind, openingBalancePoisha: s.signedAmount,
+    minimumBalancePoisha: { type: 'integer', minimum: 0, maximum: 999_999_999_999 }, isRestricted: { type: 'boolean' }, restrictionNote: s.shortText(200),
+  }
+
   app.post('/api/accounts', {
-    schema: { body: s.object({ name: s.name, kind: accountKind, openingBalancePoisha: s.signedAmount }, ['name', 'kind']) },
-  }, async (request: Req<{ name: string; kind: AccountKind; openingBalancePoisha?: number }>, reply) => {
+    schema: { body: s.object(accountFields, ['name', 'kind']) },
+  }, async (request: Req<AccountInput>, reply) => {
     const id = randomUUID()
-    run(db, 'INSERT INTO accounts (id, user_id, name, kind, opening_balance_poisha) VALUES (?, ?, ?, ?, ?)',
-      id, request.user.id, request.body.name.trim(), request.body.kind, request.body.openingBalancePoisha ?? 0)
+    const body = request.body
+    run(db, 'INSERT INTO accounts (id, user_id, name, kind, opening_balance_poisha, minimum_balance_poisha, is_restricted, restriction_note) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      id, request.user.id, body.name.trim(), body.kind, body.openingBalancePoisha ?? 0, body.minimumBalancePoisha ?? 0, body.isRestricted ? 1 : 0, clean(body.restrictionNote))
     return reply.status(201).send({ account: listAccounts(db, request.user.id).find(account => account.id === id) })
   })
 
   app.patch('/api/accounts/:id', {
-    schema: { params: s.idParams, body: s.object({ name: s.name, kind: accountKind, openingBalancePoisha: s.signedAmount, isArchived: { type: 'boolean' } }) },
-  }, async (request: Req<{ name?: string; kind?: AccountKind; openingBalancePoisha?: number; isArchived?: boolean }, { id: string }>) => {
+    schema: { params: s.idParams, body: s.object({ ...accountFields, isArchived: { type: 'boolean' } }) },
+  }, async (request: Req<Partial<AccountInput>, { id: string }>) => {
     const userId = request.user.id
-    const current = get<{ name: string; kind: AccountKind; opening_balance_poisha: number; is_archived: number }>(db,
-      'SELECT name, kind, opening_balance_poisha, is_archived FROM accounts WHERE user_id = ? AND id = ?', userId, request.params.id)
+    const current = listAccounts(db, userId).find(account => account.id === request.params.id)
     if (!current) throw notFound('That account')
     const body = request.body
-    const archiving = body.isArchived ?? !!current.is_archived
-    if (archiving && !current.is_archived) {
+    const archiving = body.isArchived ?? current.isArchived
+    if (archiving && !current.isArchived) {
       const active = get<{ count: number }>(db, 'SELECT COUNT(*) AS count FROM accounts WHERE user_id = ? AND is_archived = 0', userId)!.count
       if (active <= 1) throw new HttpError(400, 'last_account', 'Keep at least one active account for recording expenses.')
     }
-    run(db, "UPDATE accounts SET name = ?, kind = ?, opening_balance_poisha = ?, is_archived = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE user_id = ? AND id = ?",
-      body.name?.trim() ?? current.name, body.kind ?? current.kind, body.openingBalancePoisha ?? current.opening_balance_poisha, archiving ? 1 : 0, userId, request.params.id)
+    run(db, `UPDATE accounts SET name = ?, kind = ?, opening_balance_poisha = ?, minimum_balance_poisha = ?, is_restricted = ?, restriction_note = ?, is_archived = ?,
+             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE user_id = ? AND id = ?`,
+      body.name?.trim() ?? current.name, body.kind ?? current.kind, body.openingBalancePoisha ?? current.openingBalancePoisha,
+      body.minimumBalancePoisha ?? current.minimumBalancePoisha, (body.isRestricted ?? current.isRestricted) ? 1 : 0,
+      body.restrictionNote === undefined ? current.restrictionNote : clean(body.restrictionNote), archiving ? 1 : 0, userId, request.params.id)
     if (archiving) run(db, 'UPDATE user_settings SET last_account_id = NULL WHERE user_id = ? AND last_account_id = ?', userId, request.params.id)
     return { account: listAccounts(db, userId).find(account => account.id === request.params.id) }
   })
