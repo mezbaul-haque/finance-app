@@ -44,6 +44,7 @@ The SQLite rebuild is merged into `main` through three stacked pull requests (#1
 - **2026-12-05** — Merged #1, #2 and #3 into `main` in order with merge commits.
 - **2026-12-05** — Deployment prep: Finance gets its own Node 24 in `/opt/finance/node` (the system Node is v22 and `/usr/bin/node` doesn't exist), the guide sources the env file instead of `xargs`, adds Cloudflare Tunnel setup, and backups are written as single self-contained files.
 - **2026-12-05** — Deployed at `https://finance.mezbaul.bd`. Added systemd template units, `deploy/update.sh` and `deploy/finance-cli` so additional people (first: Nawsad at `finance.nawsad.bd`) get their own copy with a separate database, sharing the code and its updates. `finance-update.timer` deploys a new `main` within 15 minutes, after its tests pass, with backups first and automatic rollback if a copy is unhealthy.
+- **2026-12-06** — The phone tab bar shows short Bangla labels (যোগ, সারাংশ, সিদ্ধান্ত) where the full name doesn't fit; the full name stays the link's accessible name. A browser check fails if any tab label is cut off at 320, 360 or 390 px in either language.
 
 ## Known constraints
 
