@@ -187,4 +187,59 @@ Publish it through the same tunnel when the hostname's zone is in the same Cloud
     service: http://127.0.0.1:8790
 ```
 
-Then add a proxied DNS record in that zone: `CNAME finance → <TUNNEL-ID>.cfargotunnel.com`. `cloudflared tunnel route dns` creates records only in the zone chosen at `tunnel login`, so add this one in the dashboard. Restart the tunnel with `sudo systemctl restart cloudflared`. If the zone is in a different Cloudflare account, it needs its own tunnel created from that account instead.
+Then add a proxied DNS record in that zone: `CNAME finance → <TUNNEL-ID>.cfargotunnel.com`. `cloudflared tunnel route dns` creates records only in the zone chosen at `tunnel login`, so add this one in the dashboard. Restart the tunnel with `sudo systemctl restart cloudflared`. If the zone is in a different Cloudflare account, it needs its own tunnel created from that account, as below.
+
+### A tunnel from the copy owner's Cloudflare account
+
+Use this when the copy's domain is in someone else's Cloudflare account (as `nawsad.bd` is). It runs as its own service next to `cloudflared`, which keeps running throughout.
+
+`tunnel login` writes `~/.cloudflared/cert.pem` and won't overwrite yours, so move yours aside and put it back. In the browser, sign in to **their** account and choose **their** zone:
+
+```bash
+cd ~/.cloudflared
+mv cert.pem cert-mezbaul.pem
+cloudflared tunnel login
+mv cert.pem cert-$NAME.pem
+mv cert-mezbaul.pem cert.pem
+
+export TUNNEL_ORIGIN_CERT=~/.cloudflared/cert-$NAME.pem
+cloudflared tunnel create finance-$NAME            # prints the tunnel id
+cloudflared tunnel route dns finance-$NAME $DOMAIN
+unset TUNNEL_ORIGIN_CERT
+```
+
+Install it as `cloudflared-$NAME.service`:
+
+```bash
+ID=<TUNNEL-ID>
+sudo install -d -m 0755 /etc/cloudflared-$NAME
+sudo install -m 0600 ~/.cloudflared/$ID.json /etc/cloudflared-$NAME/
+sudo tee /etc/cloudflared-$NAME/config.yml >/dev/null <<EOF
+tunnel: $ID
+credentials-file: /etc/cloudflared-$NAME/$ID.json
+
+ingress:
+  - hostname: $DOMAIN
+    service: http://127.0.0.1:$PORT
+  - service: http_status:404
+EOF
+sudo tee /etc/systemd/system/cloudflared-$NAME.service >/dev/null <<EOF
+[Unit]
+Description=Cloudflare Tunnel for $DOMAIN
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/cloudflared --no-autoupdate --config /etc/cloudflared-$NAME/config.yml tunnel run
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
+sudo systemctl daemon-reload
+sudo systemctl enable --now cloudflared-$NAME
+curl -s https://$DOMAIN/api/health                 # {"ok":true}
+```
+
+Then delete `~/.cloudflared/cert-$NAME.pem` and `~/.cloudflared/$ID.json`: the service uses its own copy in `/etc/cloudflared-$NAME/`, and the cert can manage tunnels and DNS across their whole account. Log in again the same way if their tunnel or DNS needs changing later.
