@@ -25,12 +25,27 @@ const NAV = [
   { to: '/decide', label: 'Decide', icon: 'M12 3l2.5 5.5L20 9.5l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-1z' },
 ]
 
+/**
+ * The phone tab bar has room for about one short word per tab. Bangla names that
+ * don't fit get a shorter tab form ("<label> (tab)" in bn.ts) that is part of the
+ * full name, which stays the link's accessible name.
+ */
+function useTabLabel() {
+  const { t } = useI18n()
+  return (label: string) => {
+    const key = `${label} (tab)`
+    const short = t(key)
+    return short === key ? t(label) : short
+  }
+}
+
 function Icon({ path }: { path: string }) {
   return <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path} /></svg>
 }
 
 function Shell({ children, badge }: { children: ReactNode; badge: number }) {
   const { t, number } = useI18n()
+  const tabLabel = useTabLabel()
   const path = usePath()
   return (
     <div className="min-h-svh lg:grid lg:grid-cols-[220px_minmax(0,1fr)]">
@@ -64,10 +79,10 @@ function Shell({ children, badge }: { children: ReactNode; badge: number }) {
           <ul className="mx-auto grid max-w-lg" style={{ gridTemplateColumns: `repeat(${NAV.length}, minmax(0, 1fr))` }}>
             {NAV.map(item => (
               <li key={item.to}>
-                <Link to={item.to} aria-current={path === item.to ? 'page' : undefined}
-                  className={`relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs font-semibold ${path === item.to ? 'text-brand' : 'text-muted'}`}>
+                <Link to={item.to} aria-current={path === item.to ? 'page' : undefined} aria-label={t(item.label)}
+                  className={`relative flex min-h-14 flex-col items-center justify-center gap-0.5 px-0.5 text-xs font-semibold ${path === item.to ? 'text-brand' : 'text-muted'}`}>
                   <Icon path={item.icon} />
-                  {t(item.label)}
+                  <span className="max-w-full truncate leading-tight" data-tab-label>{tabLabel(item.label)}</span>
                   {item.to === '/plan' && badge > 0 && <span className="absolute top-1.5 right-[calc(50%-18px)] grid min-w-4 place-items-center rounded-full bg-warn px-1 text-[10px] text-white">{number(badge)}</span>}
                 </Link>
               </li>

@@ -208,3 +208,23 @@ test('timing under mobile conditions', async ({ page, browserName }, testInfo) =
   expect(get('open → amount field ready')).toBeLessThan(3000)
   expect(get('Save → confirmed')).toBeLessThan(1500)
 })
+
+test('no tab label is cut off on a small phone, in English or Bangla', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'phone')
+  await signIn(page)
+  const clipped = () => page.locator('[data-tab-label]').evaluateAll((labels: Element[]) =>
+    labels.filter(label => label.scrollWidth > label.clientWidth + 0.5).map(label => label.textContent))
+  await expect(page.locator('[data-tab-label]')).toHaveCount(5)
+  for (const width of [320, 360, 390]) {
+    await page.setViewportSize({ width, height: 700 })
+    expect(await clipped(), `English at ${width}px`).toEqual([])
+  }
+  await page.getByRole('button', { name: 'Change language to Bangla' }).click()
+  for (const width of [320, 360, 390]) {
+    await page.setViewportSize({ width, height: 700 })
+    expect(await clipped(), `Bangla at ${width}px`).toEqual([])
+  }
+  // The short label is part of the full name, which screen readers hear.
+  await expect(page.getByRole('navigation', { name: 'প্রধান নেভিগেশন' }).filter({ visible: true }).getByRole('link', { name: 'কেনার সিদ্ধান্ত' })).toContainText('সিদ্ধান্ত')
+  await page.getByRole('button', { name: 'ইংরেজি ভাষা বেছে নিন' }).click()
+})
