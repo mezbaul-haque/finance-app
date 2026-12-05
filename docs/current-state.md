@@ -15,6 +15,7 @@ The SQLite rebuild is merged into `main` through three stacked pull requests (#1
 - **Account limits:** a minimum balance and a restricted flag (with where it can be used) per account. Settings shows what's spendable, and Decide counts only spendable money minus what's owed, listing what it left out.
 - **Credit cards:** optional terms per card (limit, statement and due days, minimum payment rule, reminder). Home shows each card's owed amount, credit left, limit used and the current statement with payments since; a due-date reminder is queued once per statement.
 - **Savings goals** on Plan: target, optional date, progress from a linked account or by hand, the monthly amount needed, an estimate at the average surplus, and "Check in Decide".
+- **Tips** on Home: verbatim quotes from checked sources (`src/lib/tips.ts`), chosen by what's in the records, with the source link and a hide button; Bangla translations are marked as such.
 - **Activity** filters and pagination. **Insights:** monthly totals, inline per-category budgets, copying last month's budgets, and Recharts charts loaded only on that screen, with a table alternative.
 - **Plan:** recurring rules (weekly, monthly or yearly, keeping their anchor day). Due entries wait for confirm or skip, and confirming is idempotent per due date. Suggestions come from three or more similar months of history and can be dismissed.
 - **Reminders:** opt-in Web Push (VAPID) for bill reminders, budget alerts at 80% and 100% (a jump straight to 100% sends one alert), and due-entry reviews. Each event is queued once, by a unique key, and sent at most once through a claim step. Notifications respect quiet hours, a master mute, per-type switches and per-rule mute. Events expire when no longer relevant. The scheduler is `server/cli.ts jobs`, run by a systemd timer.
@@ -32,7 +33,7 @@ The SQLite rebuild is merged into `main` through three stacked pull requests (#1
 
 ## Next agreed steps
 
-1. Tips (see the roadmap in `docs/product.md`).
+1. Review the Bangla translations of the tips, and add Bangladeshi sources (Bangladesh Bank's financial literacy material couldn't be read as text yet).
 2. Set up Nawsad's copy at `finance.nawsad.bd` (see "Additional copies" in `docs/deployment.md`).
 3. Choose the AI provider and approve the summary fields before wiring `/api/purchases/explain`.
 4. Optional later: offline expense writes (queued drafts that reuse their request id).
@@ -54,6 +55,7 @@ The SQLite rebuild is merged into `main` through three stacked pull requests (#1
 - **2026-12-06** — Added account limits (migration `0003_account_limits.sql`): minimum balance and restricted balances, a spendable amount in Settings, and purchase guidance that counts only spendable money. Added `scripts/check-bangla.ts`, run by `npm test`, which fails when interface text has no Bangla translation.
 - **2026-12-06** — Added credit cards (migration `0004_credit_cards.sql`): card terms, statement and minimum-payment figures on Home, card figures in every response that changes a card, and due-date reminders.
 - **2026-12-06** — Added savings goals (migration `0005_goals.sql`, `/api/goals`, a "Saving for" section on Plan, Decide prefilled from a goal). The Plan header button is now "Add recurring entry".
+- **2026-12-06** — Added tips: seven verbatim quotes from the CFPB and SBAC Bank pages, checked on this date, with a hide button (stored in `dismissed_suggestions`, no migration).
 
 ## Known constraints
 
