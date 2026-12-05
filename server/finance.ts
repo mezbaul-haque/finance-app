@@ -1,7 +1,9 @@
 import type { DB } from './db.ts'
 import { all, get } from './db.ts'
 import type { Account, AccountBalance, AccountKind, Affected, Category, CategoryMonth, Kind, MonthTotals, Settings, Transaction, Transfer } from '../src/lib/api-types.ts'
-import { addDays, addMonthsToMonth, monthOf } from '../src/lib/dates.ts'
+import { addDays, addMonthsToMonth, monthOf, todayIn } from '../src/lib/dates.ts'
+import type { CardSummary } from '../src/lib/creditCard.ts'
+import { lastStatementDate, summarizeCard } from '../src/lib/creditCard.ts'
 
 // Every query here takes the authenticated user's id and filters on it.
 
@@ -93,14 +95,14 @@ export function categoryMonths(db: DB, userId: string, month: string, onlyCatego
   return rows.map(row => ({ month, categoryId: row.id, spentPoisha: row.spent ?? 0, budgetPoisha: row.budget }))
 }
 
-/** Opening balance + income − expenses + transfers in − transfers out. */
-export function accountBalances(db: DB, userId: string, ids?: string[]): AccountBalance[] {
+/** Opening balance + income − expenses + transfers in − transfers out, up to and including `until` when given. */
+export function accountBalances(db: DB, userId: string, ids?: string[], until = '9999-12-31'): AccountBalance[] {
   const rows = all<{ id: string; balance: number }>(db,
     `SELECT a.id, a.opening_balance_poisha
-       + COALESCE((SELECT SUM(CASE WHEN kind = 'income' THEN amount_poisha ELSE -amount_poisha END) FROM transactions t WHERE t.user_id = a.user_id AND t.account_id = a.id), 0)
-       + COALESCE((SELECT SUM(amount_poisha) FROM transfers r WHERE r.user_id = a.user_id AND r.to_account_id = a.id), 0)
-       - COALESCE((SELECT SUM(amount_poisha) FROM transfers r WHERE r.user_id = a.user_id AND r.from_account_id = a.id), 0) AS balance
-     FROM accounts a WHERE a.user_id = ?`, userId)
+       + COALESCE((SELECT SUM(CASE WHEN kind = 'income' THEN amount_poisha ELSE -amount_poisha END) FROM transactions t WHERE t.user_id = a.user_id AND t.account_id = a.id AND t.occurred_on <= ?1), 0)
+       + COALESCE((SELECT SUM(amount_poisha) FROM transfers r WHERE r.user_id = a.user_id AND r.to_account_id = a.id AND r.occurred_on <= ?1), 0)
+       - COALESCE((SELECT SUM(amount_poisha) FROM transfers r WHERE r.user_id = a.user_id AND r.from_account_id = a.id AND r.occurred_on <= ?1), 0) AS balance
+     FROM accounts a WHERE a.user_id = ?2`, until, userId)
   return rows.filter(row => !ids || ids.includes(row.id)).map(row => ({ id: row.id, balancePoisha: row.balance }))
 }
 
@@ -120,20 +122,51 @@ export function affectedBy(db: DB, userId: string, records: (Pick<Transaction, '
     months: months.map(month => monthTotals(db, userId, month)),
     accounts: accountBalances(db, userId, accountIds),
     categoryMonths: [...categoryKeys.values()].flatMap(({ month, categoryId }) => categoryMonths(db, userId, month, categoryId)),
+    cards: cardSummaries(db, userId, accountIds),
   }
+}
+
+/**
+ * Figures for active credit cards (all, or those in `ids`): what's owed, credit left,
+ * and the current statement with payments made since it closed.
+ */
+export function cardSummaries(db: DB, userId: string, ids?: string[]): CardSummary[] {
+  const today = todayIn(getSettings(db, userId).timeZone)
+  return listAccounts(db, userId)
+    .filter(account => account.kind === 'credit_card' && !account.isArchived && (!ids || ids.includes(account.id)))
+    .map(account => {
+      const statementOn = account.statementDay === null ? null : lastStatementDate(today, account.statementDay)
+      const paid = statementOn === null ? 0 : get<{ paid: number }>(db,
+        `SELECT COALESCE((SELECT SUM(amount_poisha) FROM transfers WHERE user_id = ?1 AND to_account_id = ?2 AND occurred_on > ?3 AND occurred_on <= ?4), 0)
+              + COALESCE((SELECT SUM(amount_poisha) FROM transactions WHERE user_id = ?1 AND account_id = ?2 AND kind = 'income' AND occurred_on > ?3 AND occurred_on <= ?4), 0) AS paid`,
+        userId, account.id, statementOn, today)!.paid
+      return summarizeCard({
+        accountId: account.id,
+        today,
+        balancePoisha: account.balancePoisha,
+        terms: account,
+        balanceAtStatementPoisha: statementOn === null ? undefined : accountBalances(db, userId, [account.id], statementOn)[0]?.balancePoisha,
+        paidSinceStatementPoisha: paid,
+      })
+    })
 }
 
 type AccountRow = {
   id: string; name: string; kind: AccountKind; opening_balance_poisha: number; is_archived: number
   minimum_balance_poisha: number; is_restricted: number; restriction_note: string | null
+  credit_limit_poisha: number | null; statement_day: number | null; payment_due_day: number | null
+  minimum_payment_bps: number | null; minimum_payment_floor_poisha: number | null; due_reminder_days: number | null
 }
-export const ACCOUNT_COLUMNS = 'id, name, kind, opening_balance_poisha, is_archived, minimum_balance_poisha, is_restricted, restriction_note'
+const ACCOUNT_COLUMNS = `id, name, kind, opening_balance_poisha, is_archived, minimum_balance_poisha, is_restricted, restriction_note,
+  credit_limit_poisha, statement_day, payment_due_day, minimum_payment_bps, minimum_payment_floor_poisha, due_reminder_days`
 export function listAccounts(db: DB, userId: string): Account[] {
   const balances = new Map(accountBalances(db, userId).map(row => [row.id, row.balancePoisha]))
   return all<AccountRow>(db, `SELECT ${ACCOUNT_COLUMNS} FROM accounts WHERE user_id = ? ORDER BY is_archived, created_at`, userId)
     .map(row => ({
       id: row.id, name: row.name, kind: row.kind, openingBalancePoisha: row.opening_balance_poisha, balancePoisha: balances.get(row.id) ?? row.opening_balance_poisha,
       minimumBalancePoisha: row.minimum_balance_poisha, isRestricted: !!row.is_restricted, restrictionNote: row.restriction_note, isArchived: !!row.is_archived,
+      creditLimitPoisha: row.credit_limit_poisha, statementDay: row.statement_day, paymentDueDay: row.payment_due_day,
+      minimumPaymentBps: row.minimum_payment_bps, minimumPaymentFloorPoisha: row.minimum_payment_floor_poisha, dueReminderDays: row.due_reminder_days,
     }))
 }
 

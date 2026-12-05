@@ -5,7 +5,7 @@ import { HttpError } from '../app.ts'
 import type { DB } from '../db.ts'
 import { get, nowIso, run, transaction } from '../db.ts'
 import * as s from '../schemas.ts'
-import { accountBalances, getTransfer, getTransferByRequestId, listTransfers } from '../finance.ts'
+import { accountBalances, cardSummaries, getTransfer, getTransferByRequestId, listTransfers } from '../finance.ts'
 import type { Transfer, TransferDeleteResult, TransferInput, TransferPage, TransferResult } from '../../src/lib/api-types.ts'
 import { isValidDate, isValidMonth } from '../../src/lib/dates.ts'
 
@@ -24,8 +24,11 @@ function checkTransfer(db: DB, userId: string, input: TransferInput, allowArchiv
   }
 }
 
-const balancesFor = (db: DB, userId: string, transfers: (Transfer | null)[]) =>
-  accountBalances(db, userId, [...new Set(transfers.flatMap(item => (item ? [item.fromAccountId, item.toAccountId] : [])))])
+/** New balances, and card figures, for every account the transfers touched. */
+function touched(db: DB, userId: string, transfers: (Transfer | null)[]) {
+  const ids = [...new Set(transfers.flatMap(item => (item ? [item.fromAccountId, item.toAccountId] : [])))]
+  return { accounts: accountBalances(db, userId, ids), cards: cardSummaries(db, userId, ids) }
+}
 
 const transferBody = { fromAccountId: s.id, toAccountId: s.id, amountPoisha: s.amount, occurredOn: s.date, note: s.shortText(500) }
 
@@ -42,7 +45,7 @@ export async function transferRoutes(app: FastifyInstance, { db }: AppContext) {
         const same = existing.fromAccountId === input.fromAccountId && existing.toAccountId === input.toAccountId
           && existing.amountPoisha === input.amountPoisha && existing.occurredOn === input.occurredOn
         if (!same) throw new HttpError(409, 'request_id_reused', 'This save was already used for a different entry. Start a new entry.')
-        return { transfer: existing, accounts: balancesFor(db, userId, [existing]), replayed: true, created: false }
+        return { transfer: existing, ...touched(db, userId, [existing]), replayed: true, created: false }
       }
       checkTransfer(db, userId, input)
       const id = randomUUID()
@@ -51,7 +54,7 @@ export async function transferRoutes(app: FastifyInstance, { db }: AppContext) {
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         id, userId, input.fromAccountId, input.toAccountId, input.amountPoisha, input.occurredOn, clean(input.note), clientRequestId, now, now)
       const saved = getTransfer(db, userId, id)!
-      return { transfer: saved, accounts: balancesFor(db, userId, [saved]), created: true }
+      return { transfer: saved, ...touched(db, userId, [saved]), created: true }
     })
     const { created, ...body } = result
     return reply.status(created ? 201 : 200).send(body)
@@ -81,7 +84,7 @@ export async function transferRoutes(app: FastifyInstance, { db }: AppContext) {
       run(db, 'UPDATE transfers SET from_account_id = ?, to_account_id = ?, amount_poisha = ?, occurred_on = ?, note = ?, updated_at = ? WHERE user_id = ? AND id = ?',
         next.fromAccountId, next.toAccountId, next.amountPoisha, next.occurredOn, clean(next.note), nowIso(), userId, before.id)
       const after = getTransfer(db, userId, before.id)!
-      return { transfer: after, accounts: balancesFor(db, userId, [before, after]) }
+      return { transfer: after, ...touched(db, userId, [before, after]) }
     })
   })
 
@@ -91,7 +94,7 @@ export async function transferRoutes(app: FastifyInstance, { db }: AppContext) {
       const before = getTransfer(db, userId, request.params.id)
       if (!before) throw new HttpError(404, 'not_found', 'That transfer was not found.')
       run(db, 'DELETE FROM transfers WHERE user_id = ? AND id = ?', userId, before.id)
-      return { id: before.id, accounts: balancesFor(db, userId, [before]) }
+      return { id: before.id, ...touched(db, userId, [before]) }
     })
   })
 }

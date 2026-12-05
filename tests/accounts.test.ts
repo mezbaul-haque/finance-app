@@ -8,7 +8,8 @@ import { client, setup, signIn } from './helpers.ts'
 
 const account = (patch: Partial<Account>): Account => ({
   id: randomUUID(), name: 'A', kind: 'bank', openingBalancePoisha: 0, balancePoisha: 0, minimumBalancePoisha: 0,
-  isRestricted: false, restrictionNote: null, isArchived: false, ...patch,
+  isRestricted: false, restrictionNote: null, isArchived: false,
+  creditLimitPoisha: null, statementDay: null, paymentDueDay: null, minimumPaymentBps: null, minimumPaymentFloorPoisha: null, dueReminderDays: null, ...patch,
 })
 
 test('spendable is the balance above the minimum, never below zero', () => {
@@ -56,8 +57,10 @@ test('accounts save their minimum balance and restriction, and Decide counts onl
   assert.equal(accepted.availableFundsPoisha, 190_000)
   assert.equal((await evaluate({ usableRestrictedAccountIds: ['not-an-id'] })).status, 400)
 
+  const renamed = (await api<{ account: Account }>('PATCH', `/api/accounts/${points.id}`, { name: 'EBL Rewards' })).body.account
+  assert.equal(renamed.restrictionNote, 'Online shops', 'fields that aren’t sent are kept')
   const unrestricted = (await api<{ account: Account }>('PATCH', `/api/accounts/${points.id}`, { isRestricted: false })).body.account
   assert.equal(unrestricted.isRestricted, false)
-  assert.equal(unrestricted.restrictionNote, 'Online shops', 'other fields are kept when not sent')
+  assert.equal(unrestricted.restrictionNote, null, 'the note goes with the restriction')
   assert.equal((await api('POST', '/api/accounts', { name: 'X', kind: 'bank', minimumBalancePoisha: -1 })).status, 400)
 })

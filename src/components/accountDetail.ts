@@ -10,8 +10,14 @@ export function useAccountDetail() {
   return (account: Account) => {
     const parts = [t(KIND_TEXT[account.kind])]
     if (account.isArchived) parts.push(t('Archived'))
+    else if (account.kind === 'credit_card') {
+      const owed = Math.max(0, -account.balancePoisha)
+      parts.push(account.creditLimitPoisha
+        ? t('{available} available of {limit}', { available: formatBDT(account.creditLimitPoisha - owed), limit: formatBDT(account.creditLimitPoisha) })
+        : t('{amount} owed', { amount: formatBDT(owed) }))
+    }
     else if (account.isRestricted) parts.push(t('Restricted: {amount} usable where accepted', { amount: formatBDT(restrictedUsablePoisha(account)) }))
-    else if (account.kind !== 'credit_card' && account.minimumBalancePoisha > 0) parts.push(t('{amount} spendable', { amount: formatBDT(spendablePoisha(account)) }))
+    else if (account.minimumBalancePoisha > 0) parts.push(t('{amount} spendable', { amount: formatBDT(spendablePoisha(account)) }))
     return parts.join(' · ')
   }
 }

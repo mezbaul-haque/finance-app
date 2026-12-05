@@ -4,6 +4,7 @@ import type { Bootstrap, Transaction, Transfer } from '../lib/api-types'
 import { monthOf } from '../lib/dates'
 import { budgetState } from '../lib/monthlyInsights'
 import { QuickEntry } from '../components/QuickEntry'
+import { CardsPanel } from '../components/CardsPanel'
 import { TransactionEditor, TransactionRow } from '../components/Transactions'
 import { TransferEditor, TransferRow } from '../components/Transfers'
 import { Card, EmptyState, Money } from '../components/ui'
@@ -24,6 +25,7 @@ export default function Home({ data }: { data: Bootstrap | null }) {
           </Link>
         )}
         {data && <MonthCard data={data} />}
+        {data && <CardsPanel data={data} />}
       </div>
       {data ? <Recent data={data} /> : <Card><p className="text-muted" role="status">{t('Loading your recent activity…')}</p></Card>}
     </div>

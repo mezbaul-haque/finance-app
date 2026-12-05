@@ -1,0 +1,42 @@
+import { expect, test } from '@playwright/test'
+import { expectNoSeriousA11yIssues, mainNav, signIn, tag } from './helpers.ts'
+
+test('a credit card shows what is owed, credit left and the statement, and a payment is a transfer', async ({ page }) => {
+  await signIn(page)
+  const card = tag('Visa')
+  await page.getByRole('link', { name: 'Settings', exact: true }).first().click()
+  await page.getByRole('region', { name: 'Accounts' }).getByRole('button', { name: 'Add account' }).click()
+  const dialog = page.getByRole('dialog', { name: 'New account' })
+  await dialog.getByLabel('Name').fill(card)
+  await dialog.getByLabel('Type').selectOption({ label: 'Credit card' })
+  await expect(dialog.getByLabel('Minimum balance (৳)')).toHaveCount(0)
+  await dialog.getByLabel('Owed when you started (৳)').fill('2000')
+  await dialog.getByLabel('Credit limit (৳)').fill('10000')
+  // A statement that closed before today, so today's payment counts against it.
+  const dayToday = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Dhaka', day: 'numeric' }).format(new Date()))
+  await dialog.getByLabel('Statement day').selectOption(dayToday === 1 ? '2' : '1')
+  await dialog.getByLabel('Payment due day').selectOption('20')
+  await dialog.getByLabel('Minimum payment (%)').fill('5')
+  await dialog.getByLabel('But at least (৳)').fill('500')
+  await expectNoSeriousA11yIssues(page)
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('region', { name: 'Accounts' }).getByRole('button', { name: new RegExp(card) })).toContainText('৳8,000.00 available of ৳10,000.00')
+
+  await mainNav(page).getByRole('link', { name: 'Add' }).click()
+  const panel = page.getByRole('region', { name: 'Credit cards' })
+  const row = panel.getByRole('listitem').filter({ hasText: card })
+  await expect(row).toContainText('৳8,000.00 available of ৳10,000.00 · 20% used')
+  await expect(row.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '20')
+  // The ৳2,000 owed at the start was on the books at the last statement.
+  await expect(row).toContainText('Pay ৳2,000.00 by')
+  await expect(row).toContainText('Minimum ৳500.00')
+  await expectNoSeriousA11yIssues(page)
+
+  await page.getByRole('radio', { name: 'Transfer' }).click()
+  await page.getByLabel('Amount in taka').fill('2000')
+  await page.getByLabel('From account').selectOption({ label: 'Cash' })
+  await page.getByLabel('To account').selectOption({ label: card })
+  await page.getByRole('button', { name: 'Save transfer' }).click()
+  await expect(row).toContainText('is paid')
+  await expect(row).toContainText('৳10,000.00 available of ৳10,000.00 · 0% used')
+})
