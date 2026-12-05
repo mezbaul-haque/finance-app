@@ -1,6 +1,6 @@
 import type { DB } from './db.ts'
 import { all, get } from './db.ts'
-import type { Account, AccountKind, Affected, Category, CategoryMonth, Kind, MonthTotals, Settings, Transaction } from '../src/lib/api-types.ts'
+import type { Account, AccountBalance, AccountKind, Affected, Category, CategoryMonth, Kind, MonthTotals, Settings, Transaction, Transfer } from '../src/lib/api-types.ts'
 import { addDays, addMonthsToMonth, monthOf } from '../src/lib/dates.ts'
 
 // Every query here takes the authenticated user's id and filters on it.
@@ -93,11 +93,13 @@ export function categoryMonths(db: DB, userId: string, month: string, onlyCatego
   return rows.map(row => ({ month, categoryId: row.id, spentPoisha: row.spent ?? 0, budgetPoisha: row.budget }))
 }
 
-export function accountBalances(db: DB, userId: string, ids?: string[]): { id: string; balancePoisha: number }[] {
+/** Opening balance + income − expenses + transfers in − transfers out. */
+export function accountBalances(db: DB, userId: string, ids?: string[]): AccountBalance[] {
   const rows = all<{ id: string; balance: number }>(db,
-    `SELECT a.id, a.opening_balance_poisha + COALESCE((
-       SELECT SUM(CASE WHEN kind = 'income' THEN amount_poisha ELSE -amount_poisha END) FROM transactions t WHERE t.user_id = a.user_id AND t.account_id = a.id
-     ), 0) AS balance
+    `SELECT a.id, a.opening_balance_poisha
+       + COALESCE((SELECT SUM(CASE WHEN kind = 'income' THEN amount_poisha ELSE -amount_poisha END) FROM transactions t WHERE t.user_id = a.user_id AND t.account_id = a.id), 0)
+       + COALESCE((SELECT SUM(amount_poisha) FROM transfers r WHERE r.user_id = a.user_id AND r.to_account_id = a.id), 0)
+       - COALESCE((SELECT SUM(amount_poisha) FROM transfers r WHERE r.user_id = a.user_id AND r.from_account_id = a.id), 0) AS balance
      FROM accounts a WHERE a.user_id = ?`, userId)
   return rows.filter(row => !ids || ids.includes(row.id)).map(row => ({ id: row.id, balancePoisha: row.balance }))
 }
@@ -159,4 +161,57 @@ export function getSettings(db: DB, userId: string): Settings {
 
 export function dueReviewCount(db: DB, userId: string, today: string): number {
   return get<{ count: number }>(db, 'SELECT COUNT(*) AS count FROM recurring_rules WHERE user_id = ? AND is_active = 1 AND next_due_on <= ?', userId, today)?.count ?? 0
+}
+
+type TransferRow = { id: string; from_account_id: string; to_account_id: string; amount_poisha: number; occurred_on: string; note: string | null; created_at: string; updated_at: string }
+const TRANSFER_COLUMNS = 'id, from_account_id, to_account_id, amount_poisha, occurred_on, note, created_at, updated_at'
+
+const toTransfer = (row: TransferRow): Transfer => ({
+  id: row.id,
+  fromAccountId: row.from_account_id,
+  toAccountId: row.to_account_id,
+  amountPoisha: row.amount_poisha,
+  occurredOn: row.occurred_on,
+  note: row.note,
+  createdAt: row.created_at,
+  updatedAt: row.updated_at,
+})
+
+export function getTransfer(db: DB, userId: string, id: string): Transfer | null {
+  const row = get<TransferRow>(db, `SELECT ${TRANSFER_COLUMNS} FROM transfers WHERE user_id = ? AND id = ?`, userId, id)
+  return row ? toTransfer(row) : null
+}
+
+export function getTransferByRequestId(db: DB, userId: string, requestId: string): Transfer | null {
+  const row = get<TransferRow>(db, `SELECT ${TRANSFER_COLUMNS} FROM transfers WHERE user_id = ? AND client_request_id = ?`, userId, requestId)
+  return row ? toTransfer(row) : null
+}
+
+export function allTransfers(db: DB, userId: string): Transfer[] {
+  return all<TransferRow>(db, `SELECT ${TRANSFER_COLUMNS} FROM transfers WHERE user_id = ? ORDER BY occurred_on, created_at`, userId).map(toTransfer)
+}
+
+export type TransferFilter = { month?: string; accountId?: string; q?: string; cursor?: string; limit: number }
+
+/** Newest first. An account filter matches either side of the transfer. */
+export function listTransfers(db: DB, userId: string, filter: TransferFilter): { transfers: Transfer[]; nextCursor: string | null } {
+  const where = ['user_id = ?']
+  const params: (string | number)[] = [userId]
+  if (filter.month) { where.push('occurred_on >= ? AND occurred_on < ?'); params.push(...monthRange(filter.month)) }
+  if (filter.accountId) { where.push('(from_account_id = ? OR to_account_id = ?)'); params.push(filter.accountId, filter.accountId) }
+  if (filter.q) { where.push("note LIKE ? ESCAPE '\\'"); params.push(`%${filter.q.replace(/[\\%_]/g, char => `\\${char}`)}%`) }
+  if (filter.cursor) {
+    const [occurredOn, createdAt, id] = Buffer.from(filter.cursor, 'base64url').toString('utf8').split('|')
+    if (occurredOn && createdAt && id) {
+      where.push('(occurred_on, created_at, id) < (?, ?, ?)')
+      params.push(occurredOn, createdAt, id)
+    }
+  }
+  const rows = all<TransferRow>(db, `SELECT ${TRANSFER_COLUMNS} FROM transfers WHERE ${where.join(' AND ')} ORDER BY occurred_on DESC, created_at DESC, id DESC LIMIT ?`, ...params, filter.limit + 1)
+  const page = rows.slice(0, filter.limit)
+  const last = page[page.length - 1]
+  return {
+    transfers: page.map(toTransfer),
+    nextCursor: rows.length > filter.limit && last ? Buffer.from(`${last.occurred_on}|${last.created_at}|${last.id}`).toString('base64url') : null,
+  }
 }

@@ -96,7 +96,7 @@ function Accounts() {
         ))}
       </ul>
       <p className="mt-2 flex justify-between border-t border-line pt-2 text-sm"><span className="text-muted">{t('Total in active accounts')}</span><Money poisha={total} className="font-semibold" /></p>
-      <p className="mt-1 text-xs text-muted">{t('Balance = opening balance + recorded income − recorded expenses.')}</p>
+      <p className="mt-1 text-xs text-muted">{t('Balance = opening balance + income − expenses + transfers in − transfers out.')}</p>
       <Modal open={!!editing} onClose={() => setEditing(null)} title={editing?.id ? t('Edit account') : t('New account')}>
         {editing && <AccountForm key={editing.id ?? 'new'} account={editing} onDone={() => setEditing(null)} />}
       </Modal>

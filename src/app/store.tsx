@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer } from 'react'
 import type { ReactNode } from 'react'
-import type { Account, Affected, Bootstrap, Category, CategoryMonth, DeleteResult, Settings, Transaction, TransactionResult } from '../lib/api-types'
+import type { Account, AccountBalance, Affected, Bootstrap, Category, CategoryMonth, DeleteResult, Settings, Transaction, TransactionResult, Transfer, TransferDeleteResult, TransferResult } from '../lib/api-types'
 import { monthOf } from '../lib/dates'
 import { api, ApiError, errorMessage, setSignedOutHandler } from './api'
 import { markEntryReady } from './perf'
@@ -19,20 +19,27 @@ type Action =
 
 const RECENT_LIMIT = 20
 
-const byNewest = (a: Transaction, b: Transaction) => b.occurredOn.localeCompare(a.occurredOn) || b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id)
+const byNewest = (a: Transaction | Transfer, b: Transaction | Transfer) => b.occurredOn.localeCompare(a.occurredOn) || b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id)
 
 /** Applies server-confirmed totals to the cached view, touching only what changed. */
 function applyAffected(data: Bootstrap, affected: Affected): Bootstrap {
   const currentMonth = monthOf(data.today)
   const month = affected.months.find(item => item.month === currentMonth) ?? data.month
-  const balances = new Map(affected.accounts.map(item => [item.id, item.balancePoisha]))
   const changed = new Map(affected.categoryMonths.filter(item => item.month === currentMonth).map(item => [item.categoryId, item]))
   return {
-    ...data,
+    ...withBalances(data, affected.accounts),
     month,
-    accounts: data.accounts.map(account => (balances.has(account.id) ? { ...account, balancePoisha: balances.get(account.id)! } : account)),
     categoryMonths: data.categoryMonths.map(item => changed.get(item.categoryId) ?? item),
   }
+}
+
+function withBalances(data: Bootstrap, accounts: AccountBalance[]): Bootstrap {
+  const balances = new Map(accounts.map(item => [item.id, item.balancePoisha]))
+  return { ...data, accounts: data.accounts.map(account => (balances.has(account.id) ? { ...account, balancePoisha: balances.get(account.id)! } : account)) }
+}
+
+function withTransfer(data: Bootstrap, transfer: Transfer): Bootstrap {
+  return { ...data, recentTransfers: [transfer, ...data.recentTransfers.filter(item => item.id !== transfer.id)].sort(byNewest).slice(0, RECENT_LIMIT) }
 }
 
 function withTransaction(data: Bootstrap, transaction: Transaction): Bootstrap {
@@ -59,6 +66,8 @@ type Store = {
   patch: (patch: (data: Bootstrap) => Bootstrap) => void
   transactionSaved: (result: TransactionResult) => void
   transactionDeleted: (result: DeleteResult) => void
+  transferSaved: (result: TransferResult) => void
+  transferDeleted: (result: TransferDeleteResult) => void
   settingsChanged: (settings: Settings) => void
   accountChanged: (account: Account) => void
   categoryChanged: (category: Category) => void
@@ -98,6 +107,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return { ...next, settings: { ...next.settings, lastAccountId: result.transaction.accountId ?? next.settings.lastAccountId } }
       }),
       transactionDeleted: result => patch(data => applyAffected({ ...data, recent: data.recent.filter(item => item.id !== result.id) }, result.affected)),
+      transferSaved: result => patch(data => withBalances(withTransfer(data, result.transfer), result.accounts)),
+      transferDeleted: result => patch(data => withBalances({ ...data, recentTransfers: data.recentTransfers.filter(item => item.id !== result.id) }, result.accounts)),
       settingsChanged: settings => patch(data => ({ ...data, settings })),
       accountChanged: account => patch(data => ({
         ...data,

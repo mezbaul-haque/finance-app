@@ -63,13 +63,40 @@ export type TransactionInput = {
   note?: string | null
 }
 
+/** Money moved between two of the user's accounts: neither income nor spending. */
+export type Transfer = {
+  id: string
+  fromAccountId: string
+  toAccountId: string
+  amountPoisha: number
+  occurredOn: string
+  note: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export type TransferInput = {
+  fromAccountId: string
+  toAccountId: string
+  amountPoisha: number
+  occurredOn: string
+  note?: string | null
+}
+
+export type AccountBalance = { id: string; balancePoisha: number }
+
+/** A transfer write changes only the balances of the accounts on either side. */
+export type TransferResult = { transfer: Transfer; accounts: AccountBalance[]; replayed?: boolean }
+export type TransferDeleteResult = { id: string; accounts: AccountBalance[] }
+export type TransferPage = { transfers: Transfer[]; nextCursor: string | null }
+
 export type MonthTotals = { month: string; incomePoisha: number; spendingPoisha: number; expenseCount: number }
 export type CategoryMonth = { month: string; categoryId: string; spentPoisha: number; budgetPoisha: number | null }
 
 /** What a transaction write changed, so the client can patch its view without reloading. */
 export type Affected = {
   months: MonthTotals[]
-  accounts: { id: string; balancePoisha: number }[]
+  accounts: AccountBalance[]
   categoryMonths: CategoryMonth[]
 }
 
@@ -83,6 +110,7 @@ export type Bootstrap = {
   accounts: Account[]
   categories: Category[]
   recent: Transaction[]
+  recentTransfers: Transfer[]
   month: MonthTotals
   categoryMonths: CategoryMonth[]
   dueReviewCount: number

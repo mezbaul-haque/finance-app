@@ -54,8 +54,9 @@ test('reminders are queued once per event, respect mutes and quiet hours, and ar
   const boot = (await api<Bootstrap>('GET', '/api/bootstrap')).body
   const housing = boot.categories.find(category => category.name === 'Housing')!
   const food = boot.categories.find(category => category.name === 'Food')!
-  const now = new Date()
-  const today = todayIn('Asia/Dhaka', now)
+  // Midday today in Dhaka: the quiet-hours checks below must not depend on when the suite runs.
+  const today = todayIn('Asia/Dhaka')
+  const now = new Date(`${today}T12:00:00+06:00`)
   run(db, "INSERT INTO push_subscriptions (id, user_id, endpoint, p256dh, auth) VALUES (?, ?, 'https://push.example/1', 'k', 'a')", randomUUID(), ownerId)
   const rule = (await api<{ rule: { id: string } }>('POST', '/api/recurring', {
     name: 'Rent', kind: 'expense', amountPoisha: 2200000, accountId: boot.accounts[0].id, categoryId: housing.id, frequency: 'monthly', nextDueOn: addDays(today, 2), remindDaysBefore: 3,
