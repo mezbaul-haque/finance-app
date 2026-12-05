@@ -6,8 +6,8 @@ import type { DB } from '../db.ts'
 import { all, get, nowIso, run, transaction } from '../db.ts'
 import * as s from '../schemas.ts'
 import {
-  affectedBy, categoryMonths, dueReviewCount, getSettings, getTransaction, getTransactionByRequestId, listAccounts, listCategories,
-  listTransactions, monthTotals, recentTransactions, TRANSACTION_COLUMNS,
+  affectedBy, allTransfers, categoryMonths, dueReviewCount, getSettings, getTransaction, getTransactionByRequestId, listAccounts, listCategories,
+  listTransactions, listTransfers, monthTotals, recentTransactions, TRANSACTION_COLUMNS,
 } from '../finance.ts'
 import type { AccountKind, Bootstrap, Kind, MonthInsights, Settings, TransactionInput, TransactionResult } from '../../src/lib/api-types.ts'
 import { isValidDate, isValidMonth, monthOf, todayIn } from '../../src/lib/dates.ts'
@@ -77,6 +77,7 @@ export async function financeRoutes(app: FastifyInstance, { db }: AppContext) {
       accounts: listAccounts(db, userId),
       categories: listCategories(db, userId, today),
       recent: recentTransactions(db, userId, 20),
+      recentTransfers: listTransfers(db, userId, { limit: 20 }).transfers,
       month: monthTotals(db, userId, monthOf(today)),
       categoryMonths: categoryMonths(db, userId, monthOf(today)),
       dueReviewCount: dueReviewCount(db, userId, today),
@@ -287,6 +288,7 @@ export async function financeRoutes(app: FastifyInstance, { db }: AppContext) {
       accounts: listAccounts(db, userId),
       categories: listCategories(db, userId, userToday(db, userId)),
       transactions: all(db, `SELECT ${TRANSACTION_COLUMNS} FROM transactions WHERE user_id = ? ORDER BY occurred_on, created_at`, userId),
+      transfers: allTransfers(db, userId),
       budgets: all(db, 'SELECT category_id, month, amount_poisha FROM budgets WHERE user_id = ? ORDER BY month', userId),
       recurringRules: all(db, 'SELECT * FROM recurring_rules WHERE user_id = ?', userId),
       purchaseDecisions: all(db, 'SELECT * FROM purchase_decisions WHERE user_id = ?', userId),

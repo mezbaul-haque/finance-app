@@ -14,6 +14,7 @@ import {
 import { financeRoutes } from './routes/finance.ts'
 import { planRoutes } from './routes/plan.ts'
 import { purchaseRoutes } from './routes/purchases.ts'
+import { transferRoutes } from './routes/transfers.ts'
 import type { PushSender } from './push.ts'
 
 declare module 'fastify' {
@@ -133,6 +134,7 @@ export function buildApp(context: AppContext): FastifyInstance {
   app.register(async instance => financeRoutes(instance, context))
   app.register(async instance => planRoutes(instance, context))
   app.register(async instance => purchaseRoutes(instance, context))
+  app.register(async instance => transferRoutes(instance, context))
 
   const staticDir = config.staticDir
   const indexFile = staticDir ? path.join(staticDir, 'index.html') : null

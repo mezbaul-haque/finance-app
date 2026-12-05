@@ -1,10 +1,11 @@
 import { useI18n } from '../app/i18n'
 import { useState } from 'react'
-import type { Bootstrap, Transaction } from '../lib/api-types'
+import type { Bootstrap, Transaction, Transfer } from '../lib/api-types'
 import { monthOf } from '../lib/dates'
 import { budgetState } from '../lib/monthlyInsights'
 import { QuickEntry } from '../components/QuickEntry'
 import { TransactionEditor, TransactionRow } from '../components/Transactions'
+import { TransferEditor, TransferRow } from '../components/Transfers'
 import { Card, EmptyState, Money } from '../components/ui'
 import { Link } from '../app/Link'
 import { useStore } from '../app/store'
@@ -79,21 +80,33 @@ function Recent({ data }: { data: Bootstrap }) {
   const { t } = useI18n()
   const store = useStore()
   const [editing, setEditing] = useState<Transaction | null>(null)
+  const [editingTransfer, setEditingTransfer] = useState<Transfer | null>(null)
+  // Transactions and transfers together, newest first.
+  const items = [
+    ...data.recent.map(transaction => ({ transaction })),
+    ...data.recentTransfers.map(transfer => ({ transfer })),
+  ].sort((a, b) => {
+    const x = 'transaction' in a ? a.transaction : a.transfer
+    const y = 'transaction' in b ? b.transaction : b.transfer
+    return y.occurredOn.localeCompare(x.occurredOn) || y.createdAt.localeCompare(x.createdAt) || y.id.localeCompare(x.id)
+  }).slice(0, 20)
   return (
     <Card aria-labelledby="recent-title">
       <div className="mb-2 flex items-baseline justify-between">
         <h2 id="recent-title" className="font-bold">{t('Recent')}</h2>
         <Link to="/activity" className="text-sm font-semibold text-brand underline-offset-2 hover:underline">{t('All activity →')}</Link>
       </div>
-      {data.recent.length ? (
+      {items.length ? (
         <ul className="-mx-2 divide-y divide-line/70">
-          {data.recent.map(transaction => (
-            <TransactionRow key={transaction.id} transaction={transaction} categories={data.categories} accounts={data.accounts} today={data.today} onSelect={setEditing} />
-          ))}
+          {items.map(item => 'transaction' in item
+            ? <TransactionRow key={item.transaction.id} transaction={item.transaction} categories={data.categories} accounts={data.accounts} today={data.today} onSelect={setEditing} />
+            : <TransferRow key={item.transfer.id} transfer={item.transfer} accounts={data.accounts} today={data.today} onSelect={setEditingTransfer} />)}
         </ul>
       ) : <EmptyState>{t('Nothing recorded yet. Your first expense will appear here.')}</EmptyState>}
       <TransactionEditor transaction={editing} categories={data.categories} accounts={data.accounts} onClose={() => setEditing(null)}
         onSaved={store.transactionSaved} onDeleted={store.transactionDeleted} />
+      <TransferEditor transfer={editingTransfer} accounts={data.accounts} onClose={() => setEditingTransfer(null)}
+        onSaved={store.transferSaved} onDeleted={store.transferDeleted} />
     </Card>
   )
 }

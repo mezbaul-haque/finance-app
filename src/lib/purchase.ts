@@ -100,7 +100,7 @@ export function analyzePurchase(input: PurchaseInputs): PurchaseAnalysis {
   if (input.upcomingBills.length === 0) gaps.push({ severity: 'info', text: 'No recurring bills are set up, so nothing is reserved for upcoming bills.' })
 
   const assumptions = [
-    'Available funds are each account’s opening balance plus recorded income minus recorded expenses.',
+    'Available funds are each account’s opening balance plus recorded income minus recorded expenses. Transfers between your accounts move money but don’t change the total.',
     `Bills due within ${BILL_WINDOW_DAYS} days (by ${windowEnd}) are reserved before the purchase.`,
     `Monthly averages use up to ${HISTORY_MONTHS} recent complete months that have records; the current month is excluded.`,
     'Saving-up estimates assume your average monthly net income continues unchanged.',

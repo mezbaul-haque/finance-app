@@ -7,7 +7,7 @@ Finance App is a personal finance tracker and purchase-decision helper. It shoul
 ## MVP user flows
 
 1. The owner signs in to a locally provisioned account and can install Finance on their phone from the browser.
-2. They quickly record income and expenses against an account and category, with defaults for commonly used fields.
+2. They quickly record income and expenses against an account and category, with defaults for commonly used fields, and move money between their own accounts.
 3. They review monthly income, spending, balance, and category totals.
 4. They set category budgets and see when their spending approaches them.
 5. They save a possible purchase and get AI-assisted guidance based on their recorded finances, spending habits, budget, and stated assumptions.
@@ -16,7 +16,7 @@ Finance App is a personal finance tracker and purchase-decision helper. It shoul
 ## MVP scope
 
 - Private owner access and an installable progressive web app
-- Accounts, categories, income, expenses, and monthly budgets
+- Accounts, categories, income, expenses, transfers between accounts, and monthly budgets
 - Transaction create, edit, delete, and filtering
 - Monthly dashboard with spending-by-category insight
 - Purchase-decision records and transparent, AI-assisted recommendations
@@ -40,6 +40,8 @@ Finance App is a personal finance tracker and purchase-decision helper. It shoul
 - Saves carry a client request id, so retries never duplicate an entry. Recurring entries are prepared for review and are never recorded without confirmation.
 - Purchase guidance is calculated locally. Any model explanation receives only an approved aggregate summary, and the provider is still undecided.
 - Each person gets their own copy of Finance (own database, backups, push keys and hostname) running the shared code, not a second account in someone else's database. Code and schema changes are made once and reach every copy; records are never shared between copies. The host of a copy can technically read its database, so self-hosting stays the option for full privacy.
+- A transfer moves money between two of the owner's accounts (cash withdrawals, bKash cash-in, paying a credit card from a bank). It changes both balances, keeps the total unchanged, and is never counted as income or spending. Transfers live in their own table rather than as paired transactions, so monthly totals and budgets can't double-count them. A fee is recorded as a separate expense.
+- Agreed account roadmap (2026-12-05), one pull request each: transfers; then account limits (a bank's minimum balance, restricted balances such as loyalty or merchant-only wallets, and a "spendable" amount used by purchase guidance); then credit cards (limit, statement and due day, minimum payment, due-date reminders, available credit); then savings goals; then tips in English and Bangla from a reviewed, sourced library.
 - The app is decision support only. Recommendations should cite the inputs and assumptions used.
 
 ## Monthly budget and insight decisions

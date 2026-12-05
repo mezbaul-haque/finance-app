@@ -3,10 +3,12 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { DB } from './db.ts'
 
-const TABLES = ['users', 'accounts', 'categories', 'transactions', 'budgets', 'recurring_rules', 'purchase_decisions']
+const TABLES = ['users', 'accounts', 'categories', 'transactions', 'budgets', 'recurring_rules', 'purchase_decisions', 'transfers']
 
 export function tableCounts(db: DB): Record<string, number> {
-  return Object.fromEntries(TABLES.map(table => [table, Number((db.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get() as { count: number }).count)]))
+  // A backup taken before a migration lacks the newer tables; count only what exists.
+  const present = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map(row => String(row.name)))
+  return Object.fromEntries(TABLES.filter(table => present.has(table)).map(table => [table, Number((db.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get() as { count: number }).count)]))
 }
 
 /** Checks a database file opens, passes integrity_check, and returns its row counts. */
