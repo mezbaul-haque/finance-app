@@ -2,7 +2,8 @@ import { useI18n } from '../app/i18n'
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { Purchase, PurchaseEvaluation, PurchaseStatus } from '../lib/purchase'
-import { parseAmountToPoisha } from '../lib/money'
+import { parseAmountToPoisha, poishaToInput } from '../lib/money'
+import { isValidDate } from '../lib/dates'
 import { api, errorMessage } from '../app/api'
 import { Link } from '../app/Link'
 import { useData } from '../app/store'
@@ -18,9 +19,14 @@ const DECISION_TEXT: Record<PurchaseStatus, string> = { considering: 'Considerin
 export default function Decide() {
   const { t, money: formatBDT, date: formatDisplayDate, report, accountLabel } = useI18n()
   const data = useData()
-  const [title, setTitle] = useState('')
-  const [price, setPrice] = useState('')
-  const [desiredBy, setDesiredBy] = useState('')
+  // A goal's "Check in Decide" arrives with ?title=&price=(poisha)&by=.
+  const [prefill] = useState(() => new URLSearchParams(window.location.search))
+  const [title, setTitle] = useState(prefill.get('title') ?? '')
+  const [price, setPrice] = useState(() => {
+    const poisha = Number(prefill.get('price'))
+    return Number.isSafeInteger(poisha) && poisha > 0 ? poishaToInput(poisha) : ''
+  })
+  const [desiredBy, setDesiredBy] = useState(() => (isValidDate(prefill.get('by') ?? '') && prefill.get('by')! >= data.today ? prefill.get('by')! : ''))
   const restrictedAccounts = data.accounts.filter(account => account.isRestricted && !account.isArchived)
   const [usableRestricted, setUsableRestricted] = useState<string[]>([])
   const usable = usableRestricted.filter(id => restrictedAccounts.some(account => account.id === id))

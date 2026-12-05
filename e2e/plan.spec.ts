@@ -4,7 +4,7 @@ import { EMAIL, expectNoSeriousA11yIssues, mainNav, PASSWORD, signIn, tag } from
 test('a recurring entry can be set up and marked paid', async ({ page }) => {
   await signIn(page)
   await mainNav(page).getByRole('link', { name: 'Plan' }).click()
-  await page.getByRole('button', { name: 'Add' }).click()
+  await page.getByRole('button', { name: 'Add recurring entry' }).click()
   const rule = page.getByRole('dialog', { name: 'New recurring entry' })
   await rule.getByLabel('Name').fill(tag('Internet'))
   await rule.getByLabel('Usual amount (৳)').fill('1200')

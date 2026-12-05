@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { DB } from './db.ts'
 
-const TABLES = ['users', 'accounts', 'categories', 'transactions', 'budgets', 'recurring_rules', 'purchase_decisions', 'transfers']
+const TABLES = ['users', 'accounts', 'categories', 'transactions', 'budgets', 'recurring_rules', 'purchase_decisions', 'transfers', 'goals']
 
 export function tableCounts(db: DB): Record<string, number> {
   // A backup taken before a migration lacks the newer tables; count only what exists.
