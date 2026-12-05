@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer } from 'react'
 import type { ReactNode } from 'react'
-import type { Account, AccountBalance, Affected, Bootstrap, Category, CategoryMonth, DeleteResult, Settings, Transaction, TransactionResult, Transfer, TransferDeleteResult, TransferResult } from '../lib/api-types'
+import type { AccountBalance, AccountResult, CardSummary, Affected, Bootstrap, Category, CategoryMonth, DeleteResult, Settings, Transaction, TransactionResult, Transfer, TransferDeleteResult, TransferResult } from '../lib/api-types'
 import { monthOf } from '../lib/dates'
 import { api, ApiError, errorMessage, setSignedOutHandler } from './api'
 import { markEntryReady } from './perf'
@@ -27,7 +27,7 @@ function applyAffected(data: Bootstrap, affected: Affected): Bootstrap {
   const month = affected.months.find(item => item.month === currentMonth) ?? data.month
   const changed = new Map(affected.categoryMonths.filter(item => item.month === currentMonth).map(item => [item.categoryId, item]))
   return {
-    ...withBalances(data, affected.accounts),
+    ...withCards(withBalances(data, affected.accounts), affected.cards),
     month,
     categoryMonths: data.categoryMonths.map(item => changed.get(item.categoryId) ?? item),
   }
@@ -36,6 +36,12 @@ function applyAffected(data: Bootstrap, affected: Affected): Bootstrap {
 function withBalances(data: Bootstrap, accounts: AccountBalance[]): Bootstrap {
   const balances = new Map(accounts.map(item => [item.id, item.balancePoisha]))
   return { ...data, accounts: data.accounts.map(account => (balances.has(account.id) ? { ...account, balancePoisha: balances.get(account.id)! } : account)) }
+}
+
+/** Replaces the figures for the cards given; `forAccounts` also drops cards that no longer apply. */
+function withCards(data: Bootstrap, cards: CardSummary[], forAccounts: string[] = []): Bootstrap {
+  const replaced = new Set([...cards.map(card => card.accountId), ...forAccounts])
+  return { ...data, cards: [...data.cards.filter(card => !replaced.has(card.accountId)), ...cards] }
 }
 
 function withTransfer(data: Bootstrap, transfer: Transfer): Bootstrap {
@@ -69,7 +75,7 @@ type Store = {
   transferSaved: (result: TransferResult) => void
   transferDeleted: (result: TransferDeleteResult) => void
   settingsChanged: (settings: Settings) => void
-  accountChanged: (account: Account) => void
+  accountSaved: (result: AccountResult) => void
   categoryChanged: (category: Category) => void
   categoryMonthChanged: (item: CategoryMonth) => void
 }
@@ -107,13 +113,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return { ...next, settings: { ...next.settings, lastAccountId: result.transaction.accountId ?? next.settings.lastAccountId } }
       }),
       transactionDeleted: result => patch(data => applyAffected({ ...data, recent: data.recent.filter(item => item.id !== result.id) }, result.affected)),
-      transferSaved: result => patch(data => withBalances(withTransfer(data, result.transfer), result.accounts)),
-      transferDeleted: result => patch(data => withBalances({ ...data, recentTransfers: data.recentTransfers.filter(item => item.id !== result.id) }, result.accounts)),
+      transferSaved: result => patch(data => withCards(withBalances(withTransfer(data, result.transfer), result.accounts), result.cards)),
+      transferDeleted: result => patch(data => withCards(withBalances({ ...data, recentTransfers: data.recentTransfers.filter(item => item.id !== result.id) }, result.accounts), result.cards)),
       settingsChanged: settings => patch(data => ({ ...data, settings })),
-      accountChanged: account => patch(data => ({
+      accountSaved: ({ account, cards }) => patch(data => withCards({
         ...data,
         accounts: data.accounts.some(item => item.id === account.id) ? data.accounts.map(item => (item.id === account.id ? account : item)) : [...data.accounts, account],
-      })),
+      }, cards, [account.id])),
       categoryChanged: category => patch(data => ({
         ...data,
         categories: data.categories.some(item => item.id === category.id) ? data.categories.map(item => (item.id === category.id ? category : item)) : [...data.categories, category],

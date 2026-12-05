@@ -6,10 +6,10 @@ import type { DB } from '../db.ts'
 import { all, get, nowIso, run, transaction } from '../db.ts'
 import * as s from '../schemas.ts'
 import {
-  affectedBy, allTransfers, categoryMonths, dueReviewCount, getSettings, getTransaction, getTransactionByRequestId, listAccounts, listCategories,
+  affectedBy, allTransfers, cardSummaries, categoryMonths, dueReviewCount, getSettings, getTransaction, getTransactionByRequestId, listAccounts, listCategories,
   listTransactions, listTransfers, monthTotals, recentTransactions, TRANSACTION_COLUMNS,
 } from '../finance.ts'
-import type { AccountInput, Bootstrap, Kind, MonthInsights, Settings, TransactionInput, TransactionResult } from '../../src/lib/api-types.ts'
+import type { AccountInput, AccountResult, Bootstrap, Kind, MonthInsights, Settings, TransactionInput, TransactionResult } from '../../src/lib/api-types.ts'
 import { isValidDate, isValidMonth, monthOf, todayIn } from '../../src/lib/dates.ts'
 import { summarizeMonth } from '../../src/lib/monthlyInsights.ts'
 
@@ -80,6 +80,7 @@ export async function financeRoutes(app: FastifyInstance, { db }: AppContext) {
       recentTransfers: listTransfers(db, userId, { limit: 20 }).transfers,
       month: monthTotals(db, userId, monthOf(today)),
       categoryMonths: categoryMonths(db, userId, monthOf(today)),
+      cards: cardSummaries(db, userId),
       dueReviewCount: dueReviewCount(db, userId, today),
     }
   })
@@ -199,40 +200,60 @@ export async function financeRoutes(app: FastifyInstance, { db }: AppContext) {
 
   const accountKind = { type: 'string', enum: ['cash', 'bank', 'mobile_wallet', 'credit_card', 'other'] }
 
+  const optionalInt = (minimum: number, maximum: number) => ({ anyOf: [{ type: 'integer', minimum, maximum }, { type: 'null' }] })
   const accountFields = {
     name: s.name, kind: accountKind, openingBalancePoisha: s.signedAmount,
     minimumBalancePoisha: { type: 'integer', minimum: 0, maximum: 999_999_999_999 }, isRestricted: { type: 'boolean' }, restrictionNote: s.shortText(200),
+    creditLimitPoisha: optionalInt(1, 999_999_999_999), statementDay: optionalInt(1, 31), paymentDueDay: optionalInt(1, 31),
+    minimumPaymentBps: optionalInt(0, 10_000), minimumPaymentFloorPoisha: optionalInt(0, 999_999_999_999), dueReminderDays: optionalInt(0, 30),
   }
+
+  /**
+   * Writes an account. Card terms apply only to credit cards, and a minimum or a
+   * restriction only to other accounts, so the fields that don't fit the type are cleared.
+   */
+  function writeAccount(userId: string, id: string, next: AccountInput, insert: boolean) {
+    const card = next.kind === 'credit_card'
+    const cardValue = <T>(value: T | null | undefined) => (card ? value ?? null : null)
+    const values = [
+      next.name.trim(), next.kind, next.openingBalancePoisha ?? 0,
+      card ? 0 : next.minimumBalancePoisha ?? 0, !card && next.isRestricted ? 1 : 0, !card && next.isRestricted ? clean(next.restrictionNote) : null,
+      cardValue(next.creditLimitPoisha), cardValue(next.statementDay), cardValue(next.paymentDueDay),
+      cardValue(next.minimumPaymentBps), cardValue(next.minimumPaymentFloorPoisha), cardValue(next.dueReminderDays), next.isArchived ? 1 : 0,
+    ]
+    const columns = `name, kind, opening_balance_poisha, minimum_balance_poisha, is_restricted, restriction_note,
+      credit_limit_poisha, statement_day, payment_due_day, minimum_payment_bps, minimum_payment_floor_poisha, due_reminder_days, is_archived`
+    if (insert) run(db, `INSERT INTO accounts (id, user_id, ${columns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, userId, ...values)
+    else run(db, `UPDATE accounts SET (${columns}, updated_at) = (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) WHERE user_id = ? AND id = ?`, ...values, userId, id)
+  }
+
+  const accountResult = (userId: string, id: string): AccountResult => ({
+    account: listAccounts(db, userId).find(account => account.id === id)!,
+    cards: cardSummaries(db, userId, [id]),
+  })
 
   app.post('/api/accounts', {
     schema: { body: s.object(accountFields, ['name', 'kind']) },
   }, async (request: Req<AccountInput>, reply) => {
     const id = randomUUID()
-    const body = request.body
-    run(db, 'INSERT INTO accounts (id, user_id, name, kind, opening_balance_poisha, minimum_balance_poisha, is_restricted, restriction_note) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      id, request.user.id, body.name.trim(), body.kind, body.openingBalancePoisha ?? 0, body.minimumBalancePoisha ?? 0, body.isRestricted ? 1 : 0, clean(body.restrictionNote))
-    return reply.status(201).send({ account: listAccounts(db, request.user.id).find(account => account.id === id) })
+    writeAccount(request.user.id, id, { ...request.body, isArchived: false }, true)
+    return reply.status(201).send(accountResult(request.user.id, id))
   })
 
   app.patch('/api/accounts/:id', {
     schema: { params: s.idParams, body: s.object({ ...accountFields, isArchived: { type: 'boolean' } }) },
-  }, async (request: Req<Partial<AccountInput>, { id: string }>) => {
+  }, async (request: Req<Partial<AccountInput>, { id: string }>): Promise<AccountResult> => {
     const userId = request.user.id
     const current = listAccounts(db, userId).find(account => account.id === request.params.id)
     if (!current) throw notFound('That account')
-    const body = request.body
-    const archiving = body.isArchived ?? current.isArchived
-    if (archiving && !current.isArchived) {
+    const next = { ...current, ...request.body }
+    if (next.isArchived && !current.isArchived) {
       const active = get<{ count: number }>(db, 'SELECT COUNT(*) AS count FROM accounts WHERE user_id = ? AND is_archived = 0', userId)!.count
       if (active <= 1) throw new HttpError(400, 'last_account', 'Keep at least one active account for recording expenses.')
     }
-    run(db, `UPDATE accounts SET name = ?, kind = ?, opening_balance_poisha = ?, minimum_balance_poisha = ?, is_restricted = ?, restriction_note = ?, is_archived = ?,
-             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE user_id = ? AND id = ?`,
-      body.name?.trim() ?? current.name, body.kind ?? current.kind, body.openingBalancePoisha ?? current.openingBalancePoisha,
-      body.minimumBalancePoisha ?? current.minimumBalancePoisha, (body.isRestricted ?? current.isRestricted) ? 1 : 0,
-      body.restrictionNote === undefined ? current.restrictionNote : clean(body.restrictionNote), archiving ? 1 : 0, userId, request.params.id)
-    if (archiving) run(db, 'UPDATE user_settings SET last_account_id = NULL WHERE user_id = ? AND last_account_id = ?', userId, request.params.id)
-    return { account: listAccounts(db, userId).find(account => account.id === request.params.id) }
+    writeAccount(userId, current.id, next, false)
+    if (next.isArchived) run(db, 'UPDATE user_settings SET last_account_id = NULL WHERE user_id = ? AND last_account_id = ?', userId, current.id)
+    return accountResult(userId, current.id)
   })
 
   app.post('/api/categories', {

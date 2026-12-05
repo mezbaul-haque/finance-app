@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { DB } from './db.ts'
 import { all, get, run } from './db.ts'
 import type { PushSender } from './push.ts'
-import { categoryMonths, getSettings } from './finance.ts'
+import { cardSummaries, categoryMonths, getSettings, listAccounts } from './finance.ts'
 import { listRules } from './recurring.ts'
 import { addDays, addMonthsToMonth, daysBetween, minutesOfDayIn, monthOf, todayIn } from '../src/lib/dates.ts'
 import { formatBDT } from '../src/lib/money.ts'
@@ -67,6 +67,24 @@ export function scheduleForUser(db: DB, userId: string, now: Date = new Date()):
         title: `Review ${rule.name}`,
         body: `${formatBDT(rule.amountPoisha)} ${rule.kind} is ready to confirm or skip.`,
         url: '/plan', deliverAfter: nowIso, expiresAt: endOfLocalDay(addDays(rule.nextDueOn, 7), settings.timeZone),
+      }))
+    }
+  }
+
+  // Credit card payments are bills: same switch, one reminder per statement.
+  if (settings.billRemindersEnabled) {
+    const accounts = new Map(listAccounts(db, userId).map(account => [account.id, account]))
+    for (const card of cardSummaries(db, userId)) {
+      const account = accounts.get(card.accountId)
+      const statement = card.statement
+      if (!account || account.dueReminderDays === null || !statement || statement.remainingPoisha === 0) continue
+      if (statement.daysUntilDue < 0 || statement.daysUntilDue > account.dueReminderDays) continue
+      const minimum = statement.minimumRemainingPoisha
+      queued += Number(enqueue(db, {
+        userId, key: `card:${account.id}:${statement.dueOn}`, kind: 'bill',
+        title: `${account.name} payment ${dueText(statement.daysUntilDue)}`,
+        body: `${formatBDT(statement.remainingPoisha)} to pay${minimum ? ` (minimum ${formatBDT(minimum)})` : ''}. Record it as a transfer to the card.`,
+        url: '/', deliverAfter: nowIso, expiresAt: endOfLocalDay(statement.dueOn, settings.timeZone),
       }))
     }
   }

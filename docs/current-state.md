@@ -13,6 +13,7 @@ The SQLite rebuild is merged into `main` through three stacked pull requests (#1
 - **Quick entry:** the amount field is usable before data loads. Defaults are expense, today and the last-used account, with the six most-used categories as chips. Each draft has a client request id: a retry returns the stored record (no duplicates), and double taps send one request. The save response carries the affected month totals, balances and category budgets, so nothing else reloads. Saved entries can be undone. Recent list, edit and delete are included.
 - **Transfers** between the owner's accounts: a third mode in quick entry, shown in Recent and as a "Transfers" view in Activity (filter by month, by either account and by note), editable and deletable. Balances are opening balance + income − expenses + transfers in − transfers out. Monthly totals, budgets and insights ignore transfers.
 - **Account limits:** a minimum balance and a restricted flag (with where it can be used) per account. Settings shows what's spendable, and Decide counts only spendable money minus what's owed, listing what it left out.
+- **Credit cards:** optional terms per card (limit, statement and due days, minimum payment rule, reminder). Home shows each card's owed amount, credit left, limit used and the current statement with payments since; a due-date reminder is queued once per statement.
 - **Activity** filters and pagination. **Insights:** monthly totals, inline per-category budgets, copying last month's budgets, and Recharts charts loaded only on that screen, with a table alternative.
 - **Plan:** recurring rules (weekly, monthly or yearly, keeping their anchor day). Due entries wait for confirm or skip, and confirming is idempotent per due date. Suggestions come from three or more similar months of history and can be dismissed.
 - **Reminders:** opt-in Web Push (VAPID) for bill reminders, budget alerts at 80% and 100% (a jump straight to 100% sends one alert), and due-entry reviews. Each event is queued once, by a unique key, and sent at most once through a claim step. Notifications respect quiet hours, a master mute, per-type switches and per-rule mute. Events expire when no longer relevant. The scheduler is `server/cli.ts jobs`, run by a systemd timer.
@@ -30,7 +31,7 @@ The SQLite rebuild is merged into `main` through three stacked pull requests (#1
 
 ## Next agreed steps
 
-1. Credit cards, then savings goals, then tips (see the roadmap in `docs/product.md`).
+1. Savings goals, then tips (see the roadmap in `docs/product.md`).
 2. Set up Nawsad's copy at `finance.nawsad.bd` (see "Additional copies" in `docs/deployment.md`).
 3. Choose the AI provider and approve the summary fields before wiring `/api/purchases/explain`.
 4. Optional later: offline expense writes (queued drafts that reuse their request id).
@@ -49,6 +50,7 @@ The SQLite rebuild is merged into `main` through three stacked pull requests (#1
 - **2026-12-05** — Deployed at `https://finance.mezbaul.bd`. Added systemd template units, `deploy/update.sh` and `deploy/finance-cli` so additional people (first: Nawsad at `finance.nawsad.bd`) get their own copy with a separate database, sharing the code and its updates. `finance-update.timer` deploys a new `main` within 15 minutes, after its tests pass, with backups first and automatic rollback if a copy is unhealthy.
 - **2026-12-06** — Added transfers between accounts (migration `0002_transfers.sql`, `/api/transfers`, quick entry, Recent and Activity). Backups now count only tables that exist, so a backup taken before a migration still verifies. Pinned the reminder test's clock to midday, because quiet hours ending at 23:59 made it fail in the last minute of each day, which would also have blocked an automatic deploy.
 - **2026-12-06** — Added account limits (migration `0003_account_limits.sql`): minimum balance and restricted balances, a spendable amount in Settings, and purchase guidance that counts only spendable money. Added `scripts/check-bangla.ts`, run by `npm test`, which fails when interface text has no Bangla translation.
+- **2026-12-06** — Added credit cards (migration `0004_credit_cards.sql`): card terms, statement and minimum-payment figures on Home, card figures in every response that changes a card, and due-date reminders.
 
 ## Known constraints
 

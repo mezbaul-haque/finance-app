@@ -1,3 +1,6 @@
+import type { CardSummary, CardTerms } from './creditCard.ts'
+export type { CardSummary, CardTerms } from './creditCard.ts'
+
 // JSON shapes exchanged between the browser and the Finance server.
 // Amounts are integer poisha; dates are YYYY-MM-DD; months are YYYY-MM.
 
@@ -20,7 +23,8 @@ export type Settings = {
   quietHoursEnd: string | null
 }
 
-export type Account = {
+/** Card terms are null on accounts that aren't credit cards. */
+export type Account = CardTerms & {
   id: string
   name: string
   kind: AccountKind
@@ -35,7 +39,7 @@ export type Account = {
   isArchived: boolean
 }
 
-export type AccountInput = {
+export type AccountInput = Partial<CardTerms> & {
   name: string
   kind: AccountKind
   openingBalancePoisha?: number
@@ -102,8 +106,9 @@ export type TransferInput = {
 export type AccountBalance = { id: string; balancePoisha: number }
 
 /** A transfer write changes only the balances of the accounts on either side. */
-export type TransferResult = { transfer: Transfer; accounts: AccountBalance[]; replayed?: boolean }
-export type TransferDeleteResult = { id: string; accounts: AccountBalance[] }
+export type TransferResult = { transfer: Transfer; accounts: AccountBalance[]; cards: CardSummary[]; replayed?: boolean }
+export type TransferDeleteResult = { id: string; accounts: AccountBalance[]; cards: CardSummary[] }
+export type AccountResult = { account: Account; cards: CardSummary[] }
 export type TransferPage = { transfers: Transfer[]; nextCursor: string | null }
 
 export type MonthTotals = { month: string; incomePoisha: number; spendingPoisha: number; expenseCount: number }
@@ -114,6 +119,8 @@ export type Affected = {
   months: MonthTotals[]
   accounts: AccountBalance[]
   categoryMonths: CategoryMonth[]
+  /** Card figures for any credit card the write touched. */
+  cards: CardSummary[]
 }
 
 export type TransactionResult = { transaction: Transaction; affected: Affected; replayed?: boolean }
@@ -129,6 +136,7 @@ export type Bootstrap = {
   recentTransfers: Transfer[]
   month: MonthTotals
   categoryMonths: CategoryMonth[]
+  cards: CardSummary[]
   dueReviewCount: number
 }
 
