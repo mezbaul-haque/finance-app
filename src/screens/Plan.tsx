@@ -8,6 +8,7 @@ import { api, errorMessage } from '../app/api'
 import { Link } from '../app/Link'
 import { useData, useStore } from '../app/store'
 import { Button, Card, EmptyState, Field, Modal, Notice, PageTitle, Spinner } from '../components/ui'
+import Goals from './plan/Goals'
 
 type PlanData = { today: string; rules: RecurringRule[]; due: { ruleId: string; dueOn: string }[]; suggestions: RecurringSuggestion[] }
 type Draft = Partial<RecurringRule> & { fromSuggestion?: string }
@@ -44,7 +45,7 @@ export default function Plan() {
 
   return (
     <>
-      <PageTitle title={t('Plan')} eyebrow={t('Recurring & reminders')} action={<Button variant="primary" onClick={() => setDraft({ kind: 'expense', frequency: 'monthly' })}>{t('Add')}</Button>} />
+      <PageTitle title={t('Plan')} eyebrow={t('Recurring & reminders')} action={<Button variant="primary" onClick={() => setDraft({ kind: 'expense', frequency: 'monthly' })}>{t('Add recurring entry')}</Button>} />
       {error && <Notice kind="error" className="mb-4">{report(error)} <button type="button" className="font-semibold underline" onClick={load}>{t('Retry')}</button></Notice>}
       {!plan ? (!error && <Spinner />) : (
         <div className="grid gap-4 [&>*]:min-w-0 lg:grid-cols-2 lg:items-start">
@@ -119,6 +120,7 @@ export default function Plan() {
           </Card>
         </div>
       )}
+      <Goals />
       <RuleEditor draft={draft} onClose={() => setDraft(null)} onSaved={async fromSuggestion => {
         if (fromSuggestion) await api('POST', '/api/recurring/suggestions/dismiss', { key: fromSuggestion }).catch(() => undefined)
         setDraft(null)

@@ -11,7 +11,8 @@ Finance App is a personal finance tracker and purchase-decision helper. It shoul
 3. They review monthly income, spending, balance, and category totals.
 4. They set category budgets and see when their spending approaches them.
 5. They save a possible purchase and get AI-assisted guidance based on their recorded finances, spending habits, budget, and stated assumptions.
-6. The app schedules enabled reminders and prepares recurring entries for review.
+6. They plan for something to buy (a savings goal) and see what it takes each month.
+7. The app schedules enabled reminders and prepares recurring entries for review.
 
 ## MVP scope
 
@@ -43,6 +44,7 @@ Finance App is a personal finance tracker and purchase-decision helper. It shoul
 - A transfer moves money between two of the owner's accounts (cash withdrawals, bKash cash-in, paying a credit card from a bank). It changes both balances, keeps the total unchanged, and is never counted as income or spending. Transfers live in their own table rather than as paired transactions, so monthly totals and budgets can't double-count them. A fee is recorded as a separate expense.
 - An account can have a minimum balance (the bank won't let it go lower, such as ৳500) and can be marked restricted (it can't be cashed out and pays only where it's accepted, such as loyalty points). Spendable money is the balance above the minimum; a restricted balance isn't spendable. Purchase guidance counts spendable money minus anything owed, says how much it left out and why, and counts a restricted account only when the owner says the shop accepts it. The owner sets these per account, because the rules depend on the account type, not just the bank.
 - A credit card tracks what's owed (its negative balance) and, from optional terms (limit, statement day, payment due day, minimum payment as a percentage with a floor), shows credit left, how much of the limit is used, and the current statement: what was owed on the statement date, payments since (transfers or refunds into the card), what's still due and the minimum. A short month uses its last day. The due-date reminder uses the bill-reminder switch. The app shows figures only; it doesn't advise on card use (that belongs with sourced tips).
+- A savings goal has a name, a target, an optional date, and progress from either a linked account's spendable balance or an amount the owner updates. It shows the monthly amount needed for the date and an estimate at the average monthly surplus (the same averages purchase guidance uses), stated as a pace, not a promise. A goal can be checked in Decide with its details filled in.
 - Agreed account roadmap (2026-12-05), one pull request each: transfers; then account limits (a bank's minimum balance, restricted balances such as loyalty or merchant-only wallets, and a "spendable" amount used by purchase guidance); then credit cards (limit, statement and due day, minimum payment, due-date reminders, available credit); then savings goals; then tips in English and Bangla from a reviewed, sourced library.
 - The app is decision support only. Recommendations should cite the inputs and assumptions used.
 

@@ -59,6 +59,14 @@ const bdt = (poisha: number) => `৳${Math.round(poisha / 100).toLocaleString('e
 
 const average = (values: number[]) => (values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length) : null)
 
+/** Average monthly income minus spending over up to HISTORY_MONTHS recent complete months that have records. */
+export function averageMonthlyNet(history: MonthHistory[]): { averageNetPoisha: number | null; monthsUsed: string[] } {
+  const recorded = history.filter(month => month.transactionCount > 0).slice(0, HISTORY_MONTHS)
+  const income = average(recorded.map(month => month.incomePoisha))
+  const spending = average(recorded.map(month => month.spendingPoisha))
+  return { averageNetPoisha: income !== null && spending !== null ? income - spending : null, monthsUsed: recorded.map(month => month.month) }
+}
+
 export function analyzePurchase(input: PurchaseInputs): PurchaseAnalysis {
   const windowEnd = addDays(input.today, BILL_WINDOW_DAYS)
   const billsDueSoon = input.upcomingBills

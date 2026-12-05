@@ -321,6 +321,7 @@ export async function financeRoutes(app: FastifyInstance, { db }: AppContext) {
       budgets: all(db, 'SELECT category_id, month, amount_poisha FROM budgets WHERE user_id = ? ORDER BY month', userId),
       recurringRules: all(db, 'SELECT * FROM recurring_rules WHERE user_id = ?', userId),
       purchaseDecisions: all(db, 'SELECT * FROM purchase_decisions WHERE user_id = ?', userId),
+      goals: all(db, 'SELECT * FROM goals WHERE user_id = ?', userId),
     }
     reply.header('Content-Disposition', `attachment; filename="finance-export-${exportData.exportedAt.slice(0, 10)}.json"`)
     return exportData
