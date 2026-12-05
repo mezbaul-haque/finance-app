@@ -383,4 +383,7 @@ export const bangla: Readonly<Record<string, string>> = {
   "Saving-up estimates assume your average monthly net income continues unchanged.": "জমানোর সময় অনুমান করতে আপনার গড় মাসিক উদ্বৃত্ত একই থাকবে বলে ধরা হয়েছে।",
   "Unrecorded cash, debts, and irregular costs are not included.": "নথিভুক্ত না করা নগদ, ঋণ এবং অনিয়মিত খরচ এই হিসাবে ধরা হয়নি।",
   "or": "অথবা",
+  "Add (tab)": "যোগ",
+  "Insights (tab)": "সারাংশ",
+  "Decide (tab)": "সিদ্ধান্ত",
 }
