@@ -75,6 +75,8 @@ export const bangla: Readonly<Record<string, string>> = {
   "Edit recurring entry": "নিয়মিত লেনদেন সম্পাদনা",
   "Edit transaction": "লেনদেন সম্পাদনা",
   "Last updated": "সর্বশেষ সম্পাদনা",
+  "Added": "যোগ করা হয়েছে",
+  "Updated": "সম্পাদনা করা হয়েছে",
   "Email": "ইমেইল",
   "Enter a positive amount with up to two decimals.": "শূন্যের বেশি পরিমাণ লিখুন। দশমিকের পর সর্বোচ্চ দুই অঙ্ক দিন।",
   "Enter a positive amount.": "শূন্যের বেশি পরিমাণ লিখুন।",

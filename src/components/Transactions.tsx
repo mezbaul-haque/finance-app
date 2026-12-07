@@ -6,10 +6,13 @@ import { parseAmountToPoisha, poishaToInput } from '../lib/money'
 import { api, errorMessage } from '../app/api'
 import { Button, Field, Modal, Notice } from './ui'
 
-export function TransactionRow({ transaction, categories, accounts, today, onSelect }: {
-  transaction: Transaction; categories: Category[]; accounts: Account[]; today: string; onSelect: (transaction: Transaction) => void
+export function TransactionRow({ transaction, categories, accounts, today, showRecordedTime = false, onSelect }: {
+  transaction: Transaction; categories: Category[]; accounts: Account[]; today: string; showRecordedTime?: boolean; onSelect: (transaction: Transaction) => void
 }) {
-  const { t, date: formatDisplayDate, money: formatBDT, categoryLabel, accountLabel } = useI18n()
+  const { t, date: formatDisplayDate, dateTime, money: formatBDT, categoryLabel, accountLabel } = useI18n()
+  const wasEdited = Date.parse(transaction.updatedAt) > Date.parse(transaction.createdAt)
+  const recordedAt = wasEdited ? transaction.updatedAt : transaction.createdAt
+  const recordedDate = new Date(recordedAt)
   const category = categories.find(item => item.id === transaction.categoryId)
   const account = accounts.find(item => item.id === transaction.accountId)
   const categoryName = category ? categoryLabel(category) : null
@@ -26,6 +29,11 @@ export function TransactionRow({ transaction, categories, accounts, today, onSel
           <span className="block truncate text-sm text-muted">
             {[formatDisplayDate(transaction.occurredOn, today), transaction.merchant ? categoryName : null, account ? accountLabel(account) : null].filter(Boolean).join(' · ')}
           </span>
+          {showRecordedTime && Number.isFinite(recordedDate.getTime()) && (
+            <span className="block text-xs text-muted">
+              {t(wasEdited ? 'Updated' : 'Added')}: <time dateTime={recordedAt}>{dateTime(recordedDate)}</time>
+            </span>
+          )}
         </span>
         <span className={`tabular font-semibold ${sign > 0 ? 'text-good' : 'text-ink'}`}>
           {formatBDT(sign * transaction.amountPoisha, { signed: sign > 0 })}

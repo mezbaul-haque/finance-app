@@ -57,7 +57,7 @@ The SQLite rebuild is merged into `main` through three stacked pull requests (#1
 - **2026-12-06** — Added savings goals (migration `0005_goals.sql`, `/api/goals`, a "Saving for" section on Plan, Decide prefilled from a goal). The Plan header button is now "Add recurring entry".
 - **2026-12-06** — Added tips: seven verbatim quotes from the CFPB and SBAC Bank pages, checked on this date, with a hide button (stored in `dismissed_suggestions`, no migration).
 - **2026-12-06** — Set up Nawsad's copy at `finance.nawsad.bd` (port 8790) with its own tunnel from his Cloudflare account, and documented that procedure in `docs/deployment.md`.
-- **2026-12-07** — Expense and income edit dialogs show the last saved edit in the device’s local time, separate from the transaction date. New, unedited entries don’t show an edit time.
+- **2026-12-07** — Home’s Recent expense and income rows show when each entry was added or last updated in the device’s local time, separately from the transaction date. The edit dialog also shows the last saved edit when there is one.
 
 ## Known constraints
 
