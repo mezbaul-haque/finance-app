@@ -103,7 +103,7 @@ function Recent({ data }: { data: Bootstrap }) {
       {items.length ? (
         <ul className="-mx-2 divide-y divide-line/70">
           {items.map(item => 'transaction' in item
-            ? <TransactionRow key={item.transaction.id} transaction={item.transaction} categories={data.categories} accounts={data.accounts} today={data.today} onSelect={setEditing} />
+            ? <TransactionRow key={item.transaction.id} transaction={item.transaction} categories={data.categories} accounts={data.accounts} today={data.today} showRecordedTime onSelect={setEditing} />
             : <TransferRow key={item.transfer.id} transfer={item.transfer} accounts={data.accounts} today={data.today} onSelect={setEditingTransfer} />)}
         </ul>
       ) : <EmptyState>{t('Nothing recorded yet. Your first expense will appear here.')}</EmptyState>}

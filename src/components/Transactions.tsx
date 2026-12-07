@@ -6,10 +6,13 @@ import { parseAmountToPoisha, poishaToInput } from '../lib/money'
 import { api, errorMessage } from '../app/api'
 import { Button, Field, Modal, Notice } from './ui'
 
-export function TransactionRow({ transaction, categories, accounts, today, onSelect }: {
-  transaction: Transaction; categories: Category[]; accounts: Account[]; today: string; onSelect: (transaction: Transaction) => void
+export function TransactionRow({ transaction, categories, accounts, today, showRecordedTime = false, onSelect }: {
+  transaction: Transaction; categories: Category[]; accounts: Account[]; today: string; showRecordedTime?: boolean; onSelect: (transaction: Transaction) => void
 }) {
-  const { t, date: formatDisplayDate, money: formatBDT, categoryLabel, accountLabel } = useI18n()
+  const { t, date: formatDisplayDate, dateTime, money: formatBDT, categoryLabel, accountLabel } = useI18n()
+  const wasEdited = Date.parse(transaction.updatedAt) > Date.parse(transaction.createdAt)
+  const recordedAt = wasEdited ? transaction.updatedAt : transaction.createdAt
+  const recordedDate = new Date(recordedAt)
   const category = categories.find(item => item.id === transaction.categoryId)
   const account = accounts.find(item => item.id === transaction.accountId)
   const categoryName = category ? categoryLabel(category) : null
@@ -26,6 +29,11 @@ export function TransactionRow({ transaction, categories, accounts, today, onSel
           <span className="block truncate text-sm text-muted">
             {[formatDisplayDate(transaction.occurredOn, today), transaction.merchant ? categoryName : null, account ? accountLabel(account) : null].filter(Boolean).join(' · ')}
           </span>
+          {showRecordedTime && Number.isFinite(recordedDate.getTime()) && (
+            <span className="block text-xs text-muted">
+              {t(wasEdited ? 'Updated' : 'Added')}: <time dateTime={recordedAt}>{dateTime(recordedDate)}</time>
+            </span>
+          )}
         </span>
         <span className={`tabular font-semibold ${sign > 0 ? 'text-good' : 'text-ink'}`}>
           {formatBDT(sign * transaction.amountPoisha, { signed: sign > 0 })}
@@ -54,7 +62,9 @@ export function TransactionEditor({ transaction, categories, accounts, onClose, 
 function EditorForm({ transaction, categories, accounts, onClose, onSaved, onDeleted }: {
   transaction: Transaction; categories: Category[]; accounts: Account[]; onClose: () => void; onSaved: (result: TransactionResult) => void; onDeleted: (result: DeleteResult) => void
 }) {
-  const { t, report, categoryLabel, accountLabel } = useI18n()
+  const { t, report, dateTime, categoryLabel, accountLabel } = useI18n()
+  const editedAt = new Date(transaction.updatedAt)
+  const showEditedAt = editedAt.getTime() > Date.parse(transaction.createdAt)
   const [kind, setKind] = useState<Kind>(transaction.kind)
   const [amount, setAmount] = useState(poishaToInput(transaction.amountPoisha))
   const [occurredOn, setOccurredOn] = useState(transaction.occurredOn)
@@ -129,6 +139,11 @@ function EditorForm({ transaction, categories, accounts, onClose, onSaved, onDel
       </div>
       <Field label={kind === 'expense' ? t('Where / what') : t('From')}>{id => <input id={id} className="field" value={merchant} maxLength={120} onChange={event => setMerchant(event.target.value)} />}</Field>
       <Field label={t('Note')}>{id => <input id={id} className="field" value={note} maxLength={500} onChange={event => setNote(event.target.value)} />}</Field>
+      {showEditedAt && (
+        <p className="text-sm text-muted">
+          {t('Last updated')}: <time dateTime={transaction.updatedAt}>{dateTime(editedAt)}</time>
+        </p>
+      )}
       {error && <Notice kind="error">{report(error)}</Notice>}
       <div className="flex flex-wrap items-center justify-between gap-3">
         {confirmDelete ? (

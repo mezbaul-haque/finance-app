@@ -28,6 +28,7 @@ function createI18n(language: Language) {
   const locale = localeFor(language)
   const number = (value: number, options?: Intl.NumberFormatOptions) => new Intl.NumberFormat(locale, options).format(value)
   const date = (value: string, today?: string) => t(formatDisplayDate(value, today, locale))
+  const dateTime = (value: Date) => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(value)
   const month = (value: string) => formatMonth(value, locale)
   const money = (poisha: number, options?: Parameters<typeof formatBDT>[1]) => formatBDT(poisha, options, language)
   const categoryLabel = (category: Category) => DEFAULT_CATEGORIES.some(([name, kind]) =>
@@ -58,7 +59,7 @@ function createI18n(language: Language) {
     return t(source)
   }
 
-  return { language, t, number, date, month, money, report, categoryLabel, accountLabel }
+  return { language, t, number, date, dateTime, month, money, report, categoryLabel, accountLabel }
 }
 
 const LanguageContext = createContext<(ReturnType<typeof createI18n> & { setLanguage: (language: Language) => void }) | null>(null)
