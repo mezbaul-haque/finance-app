@@ -54,7 +54,9 @@ export function TransactionEditor({ transaction, categories, accounts, onClose, 
 function EditorForm({ transaction, categories, accounts, onClose, onSaved, onDeleted }: {
   transaction: Transaction; categories: Category[]; accounts: Account[]; onClose: () => void; onSaved: (result: TransactionResult) => void; onDeleted: (result: DeleteResult) => void
 }) {
-  const { t, report, categoryLabel, accountLabel } = useI18n()
+  const { t, report, dateTime, categoryLabel, accountLabel } = useI18n()
+  const editedAt = new Date(transaction.updatedAt)
+  const showEditedAt = editedAt.getTime() > Date.parse(transaction.createdAt)
   const [kind, setKind] = useState<Kind>(transaction.kind)
   const [amount, setAmount] = useState(poishaToInput(transaction.amountPoisha))
   const [occurredOn, setOccurredOn] = useState(transaction.occurredOn)
@@ -129,6 +131,11 @@ function EditorForm({ transaction, categories, accounts, onClose, onSaved, onDel
       </div>
       <Field label={kind === 'expense' ? t('Where / what') : t('From')}>{id => <input id={id} className="field" value={merchant} maxLength={120} onChange={event => setMerchant(event.target.value)} />}</Field>
       <Field label={t('Note')}>{id => <input id={id} className="field" value={note} maxLength={500} onChange={event => setNote(event.target.value)} />}</Field>
+      {showEditedAt && (
+        <p className="text-sm text-muted">
+          {t('Last updated')}: <time dateTime={transaction.updatedAt}>{dateTime(editedAt)}</time>
+        </p>
+      )}
       {error && <Notice kind="error">{report(error)}</Notice>}
       <div className="flex flex-wrap items-center justify-between gap-3">
         {confirmDelete ? (
