@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { Config } from './config.ts'
 import type { DB } from './db.ts'
-import { get } from './db.ts'
+import { get, run } from './db.ts'
 import type { SessionUser } from './auth.ts'
 import {
   SESSION_COOKIE, clearFailures, clearedSessionCookie, createSession, deleteSession, getDummyHash, isThrottled,
@@ -124,7 +124,14 @@ export function buildApp(context: AppContext): FastifyInstance {
     return { user: { id: user.id, email: user.email, displayName: user.display_name } }
   })
 
-  app.post('/api/auth/logout', async (request, reply) => {
+  // Signing out also forgets this device's push subscription, so a shared device stops
+  // receiving the previous person's reminders. Only the signed-in user's own row is removed.
+  // The body is optional (older app versions send none), so it's checked here rather than by a schema.
+  app.post('/api/auth/logout', async (request: FastifyRequest<{ Body: { endpoint?: unknown } | undefined }>, reply: FastifyReply) => {
+    const endpoint = request.body?.endpoint
+    if (typeof endpoint === 'string' && endpoint.length <= 1000) {
+      run(db, 'DELETE FROM push_subscriptions WHERE user_id = ? AND endpoint = ?', request.user.id, endpoint)
+    }
     deleteSession(db, parseCookies(request.headers.cookie)[SESSION_COOKIE])
     reply.header('Set-Cookie', clearedSessionCookie(config.cookieSecure))
     return { ok: true }
