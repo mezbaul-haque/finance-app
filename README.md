@@ -16,7 +16,7 @@ It is decision support from your own data, not financial advice.
 
 ## Stack
 
-React 19, TypeScript, Vite, Tailwind CSS, and Recharts. Fastify on Node 24 with the built-in `node:sqlite`. Amounts are stored as integer poisha. Sign-in uses scrypt password hashing and server-side sessions in an HttpOnly cookie. There is one locally provisioned owner and no public sign-up. Reminders are sent with `web-push`, scheduled by a systemd timer. The PWA is built with `vite-plugin-pwa` and a custom service worker.
+React 19, TypeScript, Vite, Tailwind CSS, and Recharts. Fastify on Node 24 with the built-in `node:sqlite`. Amounts are stored as integer poisha. Sign-in uses scrypt password hashing and server-side sessions in an HttpOnly cookie. Each copy has one locally provisioned owner and no public sign-up; a copy with members (`FINANCE_MEMBERS=on`) also has people the owner invited. Reminders are sent with `web-push`, scheduled by a systemd timer. The PWA is built with `vite-plugin-pwa` and a custom service worker.
 
 ## Run it locally
 
@@ -36,7 +36,7 @@ Development with hot reload: `npm run dev:server` in one terminal and `npm run d
 
 ## Administration
 
-`npm run finance -- <command>`: `create-owner`, `set-password`, `backup`, `verify <file>`, `restore <file>`, `jobs`, `vapid-keys`, `seed-demo`. Deployment, updates (`deploy/update.sh`), additional copies for other people, backups, and Cloudflare Tunnel are covered in [docs/deployment.md](docs/deployment.md).
+`npm run finance -- <command>`: `create-owner`, `set-password`, `backup`, `verify <file>`, `restore <file>`, `jobs`, `vapid-keys`, `seed-demo`, and for a copy with members `invite`, `reset-link` and `admin-token`. Deployment, updates (`deploy/update.sh`), additional copies for other people, backups, and Cloudflare Tunnel are covered in [docs/deployment.md](docs/deployment.md).
 
 ## Checks
 

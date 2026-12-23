@@ -1,5 +1,6 @@
 import { buildApp } from '../server/app.ts'
 import { loadConfig } from '../server/config.ts'
+import type { Config } from '../server/config.ts'
 import { openDatabase } from '../server/db.ts'
 import { createUser, resetThrottleForTests } from '../server/auth.ts'
 import type { PushSender } from '../server/push.ts'
@@ -12,14 +13,15 @@ export function fakePush(): PushSender & { sent: string[] } {
   return { configured: true, publicKey: 'test-key', sent, async send(_target, message) { sent.push(message.tag); return 'sent' } }
 }
 
-export async function setup() {
+/** A test app on an in-memory database. `config` overrides settings such as `membersEnabled`. */
+export async function setup(options: { config?: Partial<Config>; fetch?: typeof fetch } = {}) {
   resetThrottleForTests()
   const db = openDatabase(':memory:')
   const push = fakePush()
-  const config = { ...loadConfig({ NODE_ENV: 'test' }), dbPath: ':memory:', staticDir: null, allowedOrigins: [ORIGIN] }
-  const app = buildApp({ db, config, push })
+  const config: Config = { ...loadConfig({ NODE_ENV: 'test' }), dbPath: ':memory:', staticDir: null, allowedOrigins: [ORIGIN], ...options.config }
+  const app = buildApp({ db, config, push, fetch: options.fetch })
   const ownerId = await createUser(db, { email: 'owner@example.test', password: PASSWORD, displayName: 'Owner' })
-  return { db, app, push, ownerId }
+  return { db, app, push, ownerId, config }
 }
 
 export async function signIn(app: Awaited<ReturnType<typeof setup>>['app'], email = 'owner@example.test', password = PASSWORD) {

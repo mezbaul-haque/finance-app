@@ -9,7 +9,7 @@ import {
   affectedBy, allTransfers, cardSummaries, categoryMonths, dueReviewCount, getSettings, getTransaction, getTransactionByRequestId, listAccounts, listCategories,
   listTransactions, listTransfers, monthTotals, recentTransactions, TRANSACTION_COLUMNS,
 } from '../finance.ts'
-import type { AccountInput, AccountResult, Bootstrap, Kind, MonthInsights, Settings, TransactionInput, TransactionResult } from '../../src/lib/api-types.ts'
+import type { AccountInput, AccountResult, Bootstrap, Kind, PeopleAdminBase, MonthInsights, Settings, TransactionInput, TransactionResult } from '../../src/lib/api-types.ts'
 import { isValidDate, isValidMonth, monthOf, todayIn } from '../../src/lib/dates.ts'
 import { summarizeMonth } from '../../src/lib/monthlyInsights.ts'
 import { TIPS } from '../../src/lib/tips.ts'
@@ -66,7 +66,11 @@ export function createTransaction(db: DB, userId: string, clientRequestId: strin
   })
 }
 
-export async function financeRoutes(app: FastifyInstance, { db }: AppContext) {
+export async function financeRoutes(app: FastifyInstance, { db, config }: AppContext) {
+  /** The owner manages this copy's members when it has them, otherwise another copy's when configured. */
+  const peopleAdminFor = (role: 'owner' | 'member'): PeopleAdminBase | null =>
+    role !== 'owner' ? null : config.membersEnabled ? '/api/admin' : config.remoteAdmin ? '/api/remote-admin' : null
+
   app.get('/api/bootstrap', async (request): Promise<Bootstrap> => {
     const userId = request.user.id
     const settings = getSettings(db, userId)
@@ -84,6 +88,8 @@ export async function financeRoutes(app: FastifyInstance, { db }: AppContext) {
       cards: cardSummaries(db, userId),
       dismissedTips: all<{ key: string }>(db, "SELECT substr(suggestion_key, 5) AS key FROM dismissed_suggestions WHERE user_id = ? AND suggestion_key LIKE 'tip:%'", userId).map(row => row.key),
       dueReviewCount: dueReviewCount(db, userId, today),
+      peopleAdmin: peopleAdminFor(request.user.role),
+      canDeleteAccount: config.membersEnabled && request.user.role === 'member',
     }
   })
 
