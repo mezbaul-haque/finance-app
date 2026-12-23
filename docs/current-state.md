@@ -4,7 +4,7 @@ Last updated: 2026-12-24
 
 ## Status
 
-The SQLite rebuild is merged into `main` through three stacked pull requests (#1 server, sign-in, quick entry and PWA; #2 recurring entries and reminders; #3 purchase guidance). It is deployed at `https://finance.mezbaul.bd` on the ThinkPad. Supabase is no longer used by the app. The original migration in `supabase/migrations/` is kept for history.
+The SQLite rebuild is merged into `main` through three stacked pull requests (#1 server, sign-in, quick entry and PWA; #2 recurring entries and reminders; #3 purchase guidance). It is deployed at `https://finance.mezbaul.bd` on the ThinkPad, with additional copies at `https://finance.nawsad.bd` and `https://finance.porichoy.tech`. Porichoy is the first copy with members, managed from `finance.mezbaul.bd` (see "A copy with members" in `docs/deployment.md`). Supabase is no longer used by the app. The original migration in `supabase/migrations/` is kept for history.
 
 ## Completed
 
@@ -34,9 +34,11 @@ The SQLite rebuild is merged into `main` through three stacked pull requests (#1
 ## Next agreed steps
 
 1. Review the Bangla translations of the tips, and add Bangladeshi sources (Bangladesh Bank's financial literacy material couldn't be read as text yet).
-2. Set up the porichoy copy at `finance.porichoy.tech` with members, managed from `finance.mezbaul.bd` (rollout steps in the members plan; then add "A copy with members" to `docs/deployment.md`).
-3. Choose the AI provider and approve the summary fields before wiring `/api/purchases/explain`.
-4. Optional later: offline expense writes (queued drafts that reuse their request id).
+2. Try porichoy end to end in a browser: invite a test address from `finance.mezbaul.bd`, join on `finance.porichoy.tech`, check the records stay separate, then remove it. Then invite people.
+3. Before inviting people beyond friends: encrypted off-site backups and a short privacy note. Later: email sending, two-factor sign-in, and the VPS move.
+4. Merge #17, which keeps the card browser test's payment due date ahead of today. It fails from the 21st to the end of every month, but `npm test` and deploys aren't affected.
+5. Choose the AI provider and approve the summary fields before wiring `/api/purchases/explain`.
+6. Optional later: offline expense writes (queued drafts that reuse their request id).
 
 ### Change log
 
@@ -61,6 +63,7 @@ The SQLite rebuild is merged into `main` through three stacked pull requests (#1
 - **2026-12-23** — Agreed plan for a third copy at `finance.porichoy.tech` with invited members in one shared database, managed from `finance.mezbaul.bd` and from porichoy's own owner account. The other two copies stay single-owner. First step: a cross-user isolation review. Every query and every referenced account or category is checked against the signed-in user; `tests/isolation.test.ts` covers reads, edits and deletes by id, lists and exports, writes that point at another user's ids, reminder delivery, and that deleting a user removes all their rows. Signing out now also unsubscribes that device from notifications, so a shared device stops getting the previous person's reminders.
 - **2026-12-23** — Members on the server (migration `0006_members.sql`, off unless `FINANCE_MEMBERS=on`): roles, one-time invitation and reset links stored as hashes, `/api/links/*` for joining, `/api/admin/*` for the owner, `/api/account/password` (every copy) and `/api/account/delete` (members), a private admin listener (`server/admin.ts`) and a proxy (`/api/remote-admin/*`) so another copy's owner can manage the members, an `admin_actions` log, and the CLI commands `invite`, `reset-link` and `admin-token`. `create-owner` now refuses only when an owner exists. The screens come in the next pull request.
 - **2026-12-24** — Member screens: `/join` (set up an account, or choose a new password, from a one-time link; the token is moved out of the address bar straight away), a People panel in Settings (invite with a copy/share link shown once, pending links with Revoke, people with Reset link and Remove, both behind your password), and a Your account card (change password; members can delete their account). The same People panel serves porichoy's own owner (`/api/admin`) and a managing copy (`/api/remote-admin`). The sign-in footer now says accounts are by invitation only. Browser tests run two extra copies (`scripts/e2e-members-server.ts`, ports 18789, 18790 and the admin port 18798). The new text adds about 3 kB gzipped to the main bundle through the Bangla dictionary; the screens themselves load on demand.
+- **2026-12-24** — Merged #16, #18 and #19 and deployed them to both copies; the update backed up both databases first and applied migration `0006`. Set up `finance.porichoy.tech` with `deploy/setup-porichoy.sh`: user `finance-porichoy`, port 8791, private admin port 8792, members on, managed from `finance.mezbaul.bd`. The backup and restore drill matched. It shares the existing tunnel (same Cloudflare account), and a proxied CNAME was added in the `porichoy.tech` zone. The public health check, the admin port's 401 without the key, and its loopback-only binding were all checked.
 
 ## Known constraints
 
