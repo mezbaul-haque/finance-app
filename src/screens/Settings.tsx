@@ -1,5 +1,5 @@
 import { useI18n } from '../app/i18n'
-import { useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useState, useSyncExternalStore } from 'react'
 import type { FormEvent } from 'react'
 import type { Category, Kind } from '../lib/api-types'
 import { api, errorMessage } from '../app/api'
@@ -10,6 +10,10 @@ import { Button, Card, Notice, PageTitle } from '../components/ui'
 import Notifications from './settings/Notifications'
 import SavingsBuffer from './settings/SavingsBuffer'
 import Accounts from './settings/Accounts'
+import Account from './settings/Account'
+
+// Only owners who manage people load this.
+const PeoplePanel = lazy(() => import('../components/PeoplePanel'))
 
 export default function Settings() {
   const { t } = useI18n()
@@ -24,6 +28,7 @@ export default function Settings() {
           <Install />
           <Notifications />
           <SavingsBuffer />
+          <Account />
         </div>
         <div className="grid min-w-0 gap-4">
           <Accounts />
@@ -33,6 +38,7 @@ export default function Settings() {
             <p className="mb-3 text-sm text-muted">{t('Download every record as JSON for safekeeping. Server backups are separate and run on the host.')}</p>
             <a href="/api/export" download className="inline-flex min-h-11 items-center rounded-xl border border-line px-4 font-semibold hover:border-brand/50">{t('Export JSON')}</a>
           </Card>
+          {data.peopleAdmin && <Suspense fallback={null}><PeoplePanel base={data.peopleAdmin} /></Suspense>}
           <Performance />
           <Card>
             <Button variant="danger" disabled={signingOut} onClick={async () => {
