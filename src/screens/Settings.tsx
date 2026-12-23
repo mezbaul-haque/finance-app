@@ -5,7 +5,7 @@ import type { Category, Kind } from '../lib/api-types'
 import { api, errorMessage } from '../app/api'
 import { useData, useStore } from '../app/store'
 import { perfSamples } from '../app/perf'
-import { canPromptInstall, isIos, isStandalone, onInstallChange, promptInstall } from '../app/pwa'
+import { canPromptInstall, currentSubscription, isIos, isStandalone, onInstallChange, promptInstall } from '../app/pwa'
 import { Button, Card, Notice, PageTitle } from '../components/ui'
 import Notifications from './settings/Notifications'
 import SavingsBuffer from './settings/SavingsBuffer'
@@ -37,7 +37,10 @@ export default function Settings() {
           <Card>
             <Button variant="danger" disabled={signingOut} onClick={async () => {
               setSigningOut(true)
-              await api('POST', '/api/auth/logout', {}).catch(() => undefined)
+              // Forget this device's notifications too, so the next person on it doesn't get them.
+              const subscription = await currentSubscription().catch(() => null)
+              await api('POST', '/api/auth/logout', subscription ? { endpoint: subscription.endpoint } : {}).catch(() => undefined)
+              await subscription?.unsubscribe().catch(() => undefined)
               signedOut()
             }}>{signingOut ? t('Signing out…') : t('Sign out')}</Button>
           </Card>

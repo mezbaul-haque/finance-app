@@ -1,6 +1,6 @@
 # Current state
 
-Last updated: 2026-12-06
+Last updated: 2026-12-23
 
 ## Status
 
@@ -58,6 +58,7 @@ The SQLite rebuild is merged into `main` through three stacked pull requests (#1
 - **2026-12-06** — Added tips: seven verbatim quotes from the CFPB and SBAC Bank pages, checked on this date, with a hide button (stored in `dismissed_suggestions`, no migration).
 - **2026-12-06** — Set up Nawsad's copy at `finance.nawsad.bd` (port 8790) with its own tunnel from his Cloudflare account, and documented that procedure in `docs/deployment.md`.
 - **2026-12-07** — Home’s Recent expense and income rows show when each entry was added or last updated in the device’s local time, separately from the transaction date. The edit dialog also shows the last saved edit when there is one.
+- **2026-12-23** — Agreed plan for a third copy at `finance.porichoy.tech` with invited members in one shared database, managed from `finance.mezbaul.bd` and from porichoy's own owner account. The other two copies stay single-owner. First step: a cross-user isolation review. Every query and every referenced account or category is checked against the signed-in user; `tests/isolation.test.ts` covers reads, edits and deletes by id, lists and exports, writes that point at another user's ids, reminder delivery, and that deleting a user removes all their rows. Signing out now also unsubscribes that device from notifications, so a shared device stops getting the previous person's reminders.
 
 ## Known constraints
 
