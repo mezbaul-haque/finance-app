@@ -16,6 +16,8 @@ import { planRoutes } from './routes/plan.ts'
 import { purchaseRoutes } from './routes/purchases.ts'
 import { transferRoutes } from './routes/transfers.ts'
 import { goalRoutes } from './routes/goals.ts'
+import { LINK_PATHS, memberRoutes } from './routes/members.ts'
+import { remoteAdminRoutes } from './routes/remoteAdmin.ts'
 import type { PushSender } from './push.ts'
 
 declare module 'fastify' {
@@ -34,9 +36,15 @@ export class HttpError extends Error {
   }
 }
 
-export type AppContext = { db: DB; config: Config; push: PushSender }
+export type AppContext = {
+  db: DB
+  config: Config
+  push: PushSender
+  /** Used to reach another copy's admin listener; tests pass an in-memory one. */
+  fetch?: typeof fetch
+}
 
-const PUBLIC_API = new Set(['/api/auth/login', '/api/health'])
+const PUBLIC_API = ['/api/auth/login', '/api/health']
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 
 export function clientIp(request: FastifyRequest): string {
@@ -46,8 +54,19 @@ export function clientIp(request: FastifyRequest): string {
   return request.ip
 }
 
+/** JSON errors with a stable code. Shared with the private admin listener. */
+export function errorHandler(error: Error & { statusCode?: number; code?: string; validation?: unknown }, request: FastifyRequest, reply: FastifyReply) {
+  if (error instanceof HttpError) return reply.status(error.statusCode).send({ error: error.code, message: error.message })
+  if (error.validation) return reply.status(400).send({ error: 'invalid_request', message: error.message })
+  if (error.statusCode && error.statusCode < 500) return reply.status(error.statusCode).send({ error: error.code ?? 'bad_request', message: error.message })
+  request.log.error(error)
+  return reply.status(500).send({ error: 'server_error', message: 'Something went wrong on the server.' })
+}
+
 export function buildApp(context: AppContext): FastifyInstance {
   const { db, config } = context
+  // Invitation and reset links are opened before the person has an account.
+  const publicApi = new Set([...PUBLIC_API, ...(config.membersEnabled ? LINK_PATHS : [])])
   const app = Fastify({
     logger: config.production ? { level: 'info', redact: ['req.headers.cookie', 'req.headers.authorization'] } : false,
     bodyLimit: 64 * 1024,
@@ -76,7 +95,7 @@ export function buildApp(context: AppContext): FastifyInstance {
     }
 
     const pathname = request.url.split('?')[0]
-    if (PUBLIC_API.has(pathname)) return
+    if (publicApi.has(pathname)) return
     const token = parseCookies(request.headers.cookie)[SESSION_COOKIE]
     const session = readSession(db, token)
     if (!session) {
@@ -87,13 +106,7 @@ export function buildApp(context: AppContext): FastifyInstance {
     request.user = session.user
   })
 
-  app.setErrorHandler((error: Error & { statusCode?: number; code?: string; validation?: unknown }, request, reply) => {
-    if (error instanceof HttpError) return reply.status(error.statusCode).send({ error: error.code, message: error.message })
-    if (error.validation) return reply.status(400).send({ error: 'invalid_request', message: error.message })
-    if (error.statusCode && error.statusCode < 500) return reply.status(error.statusCode).send({ error: error.code ?? 'bad_request', message: error.message })
-    request.log.error(error)
-    return reply.status(500).send({ error: 'server_error', message: 'Something went wrong on the server.' })
-  })
+  app.setErrorHandler(errorHandler)
 
   app.get('/api/health', async () => {
     get(db, 'SELECT 1')
@@ -111,8 +124,8 @@ export function buildApp(context: AppContext): FastifyInstance {
     const email = request.body.email.trim().toLowerCase()
     const ip = clientIp(request)
     if (isThrottled(email, ip)) throw new HttpError(429, 'too_many_attempts', 'Too many sign-in attempts. Wait 15 minutes and try again.')
-    const user = get<{ id: string; email: string; display_name: string | null; password_hash: string }>(db,
-      'SELECT id, email, display_name, password_hash FROM users WHERE email = ?', email)
+    const user = get<{ id: string; email: string; display_name: string | null; password_hash: string; role: 'owner' | 'member' }>(db,
+      'SELECT id, email, display_name, password_hash, role FROM users WHERE email = ?', email)
     const valid = await verifyPassword(request.body.password, user?.password_hash ?? await getDummyHash())
     if (!user || !valid) {
       recordFailure(email, ip)
@@ -121,7 +134,7 @@ export function buildApp(context: AppContext): FastifyInstance {
     clearFailures(email)
     const token = createSession(db, user.id, request.headers['user-agent'])
     reply.header('Set-Cookie', sessionCookie(token, config.cookieSecure))
-    return { user: { id: user.id, email: user.email, displayName: user.display_name } }
+    return { user: { id: user.id, email: user.email, displayName: user.display_name, role: user.role } }
   })
 
   // Signing out also forgets this device's push subscription, so a shared device stops
@@ -144,6 +157,8 @@ export function buildApp(context: AppContext): FastifyInstance {
   app.register(async instance => purchaseRoutes(instance, context))
   app.register(async instance => transferRoutes(instance, context))
   app.register(async instance => goalRoutes(instance, context))
+  app.register(async instance => memberRoutes(instance, context))
+  app.register(async instance => remoteAdminRoutes(instance, context))
 
   const staticDir = config.staticDir
   const indexFile = staticDir ? path.join(staticDir, 'index.html') : null

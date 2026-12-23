@@ -1,5 +1,5 @@
 // Local administration for Finance. Run with `npm run finance -- <command>`.
-import { randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import readline from 'node:readline'
 import { Writable } from 'node:stream'
 import { parseArgs } from 'node:util'
@@ -7,6 +7,7 @@ import * as webpush from 'web-push'
 import { loadConfig } from './config.ts'
 import { all, get, openDatabase, run, transaction } from './db.ts'
 import { createUser, setPassword } from './auth.ts'
+import { invite, resetLink } from './people.ts'
 import { createBackup, restoreBackup, verifyDatabaseFile } from './backup.ts'
 import { runJobs } from './jobs.ts'
 import { createPushSender } from './push.ts'
@@ -22,6 +23,9 @@ const usage = `Usage: npm run finance -- <command> [options]
   jobs                                           Queue and deliver due reminders once
   vapid-keys                                     Generate Web Push keys for the environment file
   seed-demo --email <email>                      Add synthetic history for a test account (never production)
+  invite --email <email> [--name <name>]         Print a one-time invitation link (needs FINANCE_MEMBERS=on)
+  reset-link --email <email>                     Print a one-time password-reset link (needs FINANCE_MEMBERS=on)
+  admin-token                                    Print a new key for managing this copy's members from another copy
 
 Environment: FINANCE_DB_PATH, FINANCE_OWNER_PASSWORD (optional, skips the prompt), FINANCE_BACKUP_DIR`
 
@@ -55,8 +59,8 @@ switch (command) {
   case 'create-owner': {
     if (!values.email) throw new Error('--email is required.')
     const db = openDatabase(config.dbPath)
-    const existing = get<{ count: number }>(db, 'SELECT COUNT(*) AS count FROM users')!.count
-    if (existing > 0) throw new Error('An owner account already exists. Finance has a single owner; use set-password to change it.')
+    const existing = get<{ count: number }>(db, "SELECT COUNT(*) AS count FROM users WHERE role = 'owner'")!.count
+    if (existing > 0) throw new Error('An owner account already exists. Each copy has one owner; use set-password to change it.')
     const id = await createUser(db, { email: values.email, password: await readPassword(), displayName: values.name })
     console.log(`Created owner ${values.email} (${id}) in ${config.dbPath}`)
     break
@@ -109,6 +113,33 @@ switch (command) {
     if (get<{ count: number }>(db, 'SELECT COUNT(*) AS count FROM transactions WHERE user_id = ?', user.id)!.count > 0) throw new Error('That account already has transactions.')
     seedDemo(db, user.id)
     console.log('Synthetic history added.')
+    break
+  }
+  case 'invite':
+  case 'reset-link': {
+    if (!config.membersEnabled) throw new Error('Members are off for this copy. Set FINANCE_MEMBERS=on in its environment first.')
+    if (!values.email) throw new Error('--email is required.')
+    const db = openDatabase(config.dbPath)
+    const origin = config.allowedOrigins[0]
+    let created
+    if (command === 'invite') {
+      created = invite(db, origin, { email: values.email, displayName: values.name }, 'cli')
+    } else {
+      const user = get<{ id: string }>(db, 'SELECT id FROM users WHERE email = ?', values.email.trim().toLowerCase())
+      if (!user) throw new Error('No one has an account with that email.')
+      created = resetLink(db, origin, user.id, 'cli')
+    }
+    console.log(`Send this link to ${created.link.email} yourself. It works once and expires ${created.link.expiresAt}:`)
+    console.log(created.url)
+    break
+  }
+  case 'admin-token': {
+    // The copy whose members are managed keeps only the hash; the managing copy keeps the token.
+    const token = randomBytes(32).toString('base64url')
+    console.log(`# In the env file of the copy WITH members (alongside FINANCE_MEMBERS=on and FINANCE_ADMIN_PORT):`)
+    console.log(`FINANCE_ADMIN_TOKEN_SHA256=${createHash('sha256').update(token).digest('hex')}`)
+    console.log(`# In the env file of the copy that MANAGES them (alongside FINANCE_REMOTE_ADMIN_URL):`)
+    console.log(`FINANCE_REMOTE_ADMIN_TOKEN=${token}`)
     break
   }
   default:

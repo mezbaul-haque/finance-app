@@ -8,7 +8,7 @@ export type Kind = 'income' | 'expense'
 export type AccountKind = 'cash' | 'bank' | 'mobile_wallet' | 'credit_card' | 'other'
 export const ACCOUNT_KINDS: AccountKind[] = ['cash', 'bank', 'mobile_wallet', 'credit_card', 'other']
 
-export type User = { id: string; email: string; displayName: string | null }
+export type User = { id: string; email: string; displayName: string | null; role: 'owner' | 'member' }
 
 export type Settings = {
   timeZone: string
@@ -140,7 +140,27 @@ export type Bootstrap = {
   /** Ids of tips the owner chose to hide. */
   dismissedTips: string[]
   dueReviewCount: number
+  /**
+   * Where this user manages people, if anywhere: '/api/admin' for the owner of a copy
+   * with members, '/api/remote-admin' when this copy manages another copy's members.
+   */
+  peopleAdmin: PeopleAdminBase | null
+  /** Members can delete their own account; the owner can't. */
+  canDeleteAccount: boolean
 }
+
+export type PeopleAdminBase = '/api/admin' | '/api/remote-admin'
+
+// ---- People (copies with members) ---------------------------------------------
+
+export type Person = { id: string; email: string; displayName: string | null; role: 'owner' | 'member'; createdAt: string; lastSeenAt: string | null }
+/** A pending invitation or password-reset link. The token itself is never listed. */
+export type PersonLink = { id: string; purpose: 'invite' | 'reset'; email: string; displayName: string | null; createdAt: string; expiresAt: string }
+export type PeopleList = { people: Person[]; links: PersonLink[] }
+/** Returned once when a link is created: the URL to send to the person. */
+export type CreatedLink = { link: PersonLink; url: string }
+/** What a `/join` link is for, shown before the person sets a password. */
+export type LinkInfo = { purpose: 'invite' | 'reset'; email: string; displayName: string | null; expiresAt: string }
 
 export type TransactionPage = { transactions: Transaction[]; nextCursor: string | null }
 
