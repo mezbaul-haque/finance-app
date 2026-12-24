@@ -21,7 +21,7 @@ Install Node 24 from the official tarball, after checking it against the publish
 V=v24.23.0   # or the newest v24 from https://nodejs.org/dist/
 cd /tmp && curl -fsSLO https://nodejs.org/dist/$V/node-$V-linux-x64.tar.xz && curl -fsSLO https://nodejs.org/dist/$V/SHASUMS256.txt
 grep " node-$V-linux-x64.tar.xz\$" SHASUMS256.txt | sha256sum -c -   # must print OK
-sudo tar -xJf node-$V-linux-x64.tar.xz -C /opt/finance
+sudo tar -xJf node-$V-linux-x64.tar.xz -C /opt/finance --no-same-owner   # root must own it: root and every copy run it
 sudo ln -sfn /opt/finance/node-$V-linux-x64 /opt/finance/node
 /opt/finance/node/bin/node --version   # v24.x
 ```
@@ -127,7 +127,7 @@ Then check:
 Every copy on this machine runs the same code from `/opt/finance/app`, and updates are automatic: merging into `main` is the only step. `finance-update.timer` checks GitHub every 15 minutes and runs `deploy/update.sh`, which:
 
 1. Stops quietly if `main` hasn't moved, or if this exact commit already failed here.
-2. Clones the new commit into `/opt/finance/staging`, then installs, builds and runs `npm test` there. The running copies are untouched. If anything fails, nothing changes and the commit is remembered as failed until a newer one is merged.
+2. Clones the new commit into `/opt/finance/staging`, then installs, builds and runs `npm test` on a copy of it as the unprivileged `finance-build` user. Packages and tests can't read any copy's data or settings while they run there, and can write only to their own folder. Root adds the built files to its own clone of the source. The running copies are untouched. If anything fails, nothing changes and the commit is remembered as failed until a newer one is merged.
 3. Backs up every copy's database.
 4. Swaps the new build into `/opt/finance/app` (the previous one stays in `/opt/finance/app.previous`), refreshes any installed systemd unit whose file changed, restarts every copy and checks its health. If a copy is unhealthy, it swaps the previous version back and restarts again.
 
@@ -136,6 +136,22 @@ Schema changes ship as new files in `server/migrations/`; each copy applies them
 Merging is deploying: review changes before merging. A restart interrupts each copy for a few seconds.
 
 Watch updates with `journalctl -u finance-update`. Run one now with `sudo /opt/finance/app/deploy/update.sh`, or add `--force` to rebuild the current commit or retry one that failed.
+
+### The build user (once)
+
+Updates need it. Without it, `update.sh` stops before changing anything and says so in `journalctl -u finance-update`.
+
+```bash
+sudo useradd --system --user-group --home-dir /nonexistent --shell /usr/sbin/nologin finance-build
+```
+
+This protects the build only. The installed app still runs with each copy's data, so only reviewed changes should reach `main`: keep the branch protected on GitHub.
+
+After creating it, rebuild the current version once to confirm the build works. If it fails, the running app stays as it is.
+
+```bash
+sudo /opt/finance/app/deploy/update.sh --force
+```
 
 ### Turning on automatic updates (once)
 

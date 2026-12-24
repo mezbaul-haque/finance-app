@@ -7,8 +7,10 @@
 #
 # finance-update.timer runs this every 15 minutes. Steps:
 #   1. Compare the running commit with main on GitHub; stop if they match.
-#   2. Build and test the new commit in a staging folder (the running app is untouched).
-#      If install, build or tests fail, stop: every copy keeps running the old version.
+#   2. Install, build and test the new commit as the unprivileged finance-build user, in its
+#      own folder (the running app is untouched). That user can't read any copy's data or
+#      settings. If anything fails, stop: every copy keeps running the old version.
+#      Root then puts together the release: source from its own clone, plus the built files.
 #   3. Back up every copy's database.
 #   4. Swap the staging folder in, refresh changed systemd units, restart every copy
 #      and check its health. If any copy is unhealthy, swap the previous version back
@@ -19,6 +21,9 @@ ROOT=/opt/finance
 APP=$ROOT/app
 STAGING=$ROOT/staging
 PREVIOUS=$ROOT/app.previous
+# Packages and tests run here, never as root. Create the user once (docs/deployment.md).
+BUILD_USER=finance-build
+WORK=/var/lib/finance-update/build
 # Remembers a commit that failed, so the timer doesn't rebuild it every 15 minutes.
 FAILED=/var/lib/finance-update/failed-commit
 export PATH=$ROOT/node/bin:/usr/bin:/bin
@@ -74,7 +79,31 @@ refresh_units() {
   return 0
 }
 
+# Install, build and test $WORK in a sandbox: no root, no home folders, and nothing writable
+# except $WORK and its own npm cache. Leftover processes are killed when it ends.
+build() {
+  systemd-run --quiet --wait --pipe --collect --unit=finance-build \
+    -p User="$BUILD_USER" -p Group="$BUILD_USER" -p WorkingDirectory="$WORK" \
+    -p CacheDirectory=finance-build -p RuntimeMaxSec=15min \
+    -p NoNewPrivileges=yes -p CapabilityBoundingSet= -p ProtectSystem=strict -p ReadWritePaths="$WORK" \
+    -p ProtectHome=yes -p PrivateTmp=yes -p PrivateDevices=yes -p ProtectProc=invisible \
+    -E PATH="$PATH" -E HOME=/var/cache/finance-build -E npm_config_cache=/var/cache/finance-build/npm \
+    bash -c 'npm ci --no-audit --no-fund && npm run build && npm test && npm prune --omit=dev --no-audit --no-fund' </dev/null
+}
+
+# Copy the built files into the release as plain root-owned files that only root can change.
+collect() {
+  local part
+  [[ -f "$WORK/dist/index.html" && -d "$WORK/node_modules" ]] || return 1
+  for part in dist node_modules; do
+    rm -rf "${STAGING:?}/$part"
+    cp -R --no-dereference "$WORK/$part" "$STAGING/$part" || return 1
+  done
+  chmod -R u=rwX,go=rX "$STAGING/dist" "$STAGING/node_modules"
+}
+
 main() {
+  umask 022
   local force=0
   [[ "${1:-}" == "--force" ]] && force=1
 
@@ -91,23 +120,32 @@ main() {
     [[ "$target" == "$current" ]] && exit 0   # Nothing to do; stay quiet.
     [[ -f "$FAILED" && "$(cat "$FAILED")" == "$target" ]] && exit 0   # Already failed; wait for a new commit.
   fi
+  if ! id -u "$BUILD_USER" >/dev/null 2>&1; then
+    log "The $BUILD_USER user is missing, so ${target:0:7} wasn't installed. Nothing was changed. Create it once:"
+    log "  sudo useradd --system --user-group --home-dir /nonexistent --shell /usr/sbin/nologin $BUILD_USER"
+    exit 1
+  fi
   log "Updating ${current:0:7} -> ${target:0:7}"
 
   # 2. Build and test in staging.
   rm -rf "$STAGING"
   git clone --quiet "$remote" "$STAGING"
   git -C "$STAGING" checkout --quiet --detach "$target"
-  # Chain with && on purpose: `set -e` is ignored inside a command followed by `||`.
-  if ! (cd "$STAGING" \
-        && npm ci --no-audit --no-fund \
-        && npm run build \
-        && npm test \
-        && npm prune --omit=dev --no-audit --no-fund); then
+  # The build gets a copy without .git: root later runs git in the release, so nothing the
+  # build could have changed there may be used.
+  rm -rf "$WORK"
+  mkdir -p "$(dirname "$WORK")"
+  cp -R --no-dereference "$STAGING" "$WORK"
+  rm -rf "$WORK/.git"
+  chown -R --no-dereference "$BUILD_USER:$BUILD_USER" "$WORK"
+  if ! { build && collect; }; then
     log "Install, build or tests failed for ${target:0:7}. Nothing was changed."
-    rm -rf "$STAGING"
+    rm -rf "$STAGING" "$WORK"
     mkdir -p "$(dirname "$FAILED")" && echo "$target" > "$FAILED"
     exit 1
   fi
+
+  rm -rf "$WORK"
 
   # 3. Back up every copy with the code that is running now.
   local copy

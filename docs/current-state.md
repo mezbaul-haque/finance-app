@@ -48,6 +48,10 @@ A check of security, cookies, caches and the database before more people join po
 
 3. **Database, backups and updates.** A save is on disk before the app confirms it (`synchronous = FULL`), and two processes can't apply the same migration twice. A backup taken while someone saves is taken again instead of failing. Backups keep the newest 30 plus the last of each of the newest 30 days. `check` confirms that no record points at another person's account, category or rule; every backup runs it too. Removing a member also deletes their invitation, and finished links are pruned a month after they expire. A page left open across an update reloads itself when a screen file is gone, and a broken screen shows a message instead of a blank page.
 
+4. **Automatic updates.** New versions are installed, built and tested as the unprivileged `finance-build` user in a sandbox instead of as root. The user is created once (`docs/deployment.md`); without it, updates stop safely. The check also found `/opt/finance/node` owned by the login user instead of root, so any program running as that user could have changed the Node that root runs. Fix once with `sudo chown -R root:root /opt/finance/node-v*`; the guide now unpacks it as root's.
+
+Still open: protecting `main` on GitHub, off-site backups, and telling members that removed records stay in older backups for a while.
+
 ### Change log
 
 - **2026-12-04** — Added an English/Bangla switch with a device-local preference, localized screens and number/date formats, and support for Bangla digits in amount inputs.
