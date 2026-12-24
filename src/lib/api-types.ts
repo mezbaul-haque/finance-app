@@ -172,5 +172,6 @@ export type MonthInsights = {
 }
 
 export type PushStatus = { publicKey: string | null; subscriptions: number }
+export type PushDevice = { subscribed: boolean }
 
 export type ApiError = { error: string; message: string }

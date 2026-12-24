@@ -41,7 +41,8 @@ function ChangePassword({ email }: { email: string }) {
     setBusy(true)
     setResult(null)
     try {
-      await api('POST', '/api/account/password', { currentPassword: current, newPassword: next })
+      const subscription = await currentSubscription().catch(() => null)
+      await api('POST', '/api/account/password', { currentPassword: current, newPassword: next, ...(subscription ? { endpoint: subscription.endpoint } : {}) })
       setCurrent('')
       setNext('')
       setRepeat('')

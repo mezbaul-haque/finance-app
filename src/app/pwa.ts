@@ -1,5 +1,8 @@
 // Installation and Web Push helpers. The service worker is registered in main.tsx.
 
+import type { PushDevice } from '../lib/api-types'
+import { api } from './api'
+
 type InstallPromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }> }
 
 let deferredPrompt: InstallPromptEvent | null = null
@@ -43,6 +46,16 @@ export async function currentSubscription(): Promise<PushSubscription | null> {
   if (!pushSupported()) return null
   const registration = await navigator.serviceWorker.getRegistration()
   return (await registration?.pushManager.getSubscription()) ?? null
+}
+
+/**
+ * Whether the signed-in person gets notifications on this device. Asking also makes the
+ * server drop anyone else's subscription for it, such as the previous person on a shared phone.
+ */
+export async function checkDevice(): Promise<boolean> {
+  const subscription = await currentSubscription()
+  if (!subscription) return false
+  return (await api<PushDevice>('POST', '/api/push/device', { endpoint: subscription.endpoint })).subscribed
 }
 
 /** Asks for permission (opt-in) and subscribes this device. Returns the subscription JSON to store on the server. */

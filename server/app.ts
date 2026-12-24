@@ -8,8 +8,8 @@ import type { DB } from './db.ts'
 import { get, run } from './db.ts'
 import type { SessionUser } from './auth.ts'
 import {
-  SESSION_COOKIE, clearFailures, clearedSessionCookie, createSession, deleteSession, getDummyHash, isThrottled,
-  parseCookies, readSession, recordFailure, sessionCookie, verifyPassword,
+  attemptSucceeded, clearedSessionCookie, createSession, deleteSession, endPreviousSession, getDummyHash,
+  readSession, sessionCookie, sessionToken, startAttempt, verifyPassword,
 } from './auth.ts'
 import { financeRoutes } from './routes/finance.ts'
 import { planRoutes } from './routes/plan.ts'
@@ -54,6 +54,11 @@ export function clientIp(request: FastifyRequest): string {
   return request.ip
 }
 
+/** Request details for the log, without the query string: searches contain what people typed. */
+export const logSerializers = {
+  req: (request: FastifyRequest) => ({ method: request.method, url: request.url.split('?')[0], host: request.host, remoteAddress: request.ip }),
+}
+
 /** JSON errors with a stable code. Shared with the private admin listener. */
 export function errorHandler(error: Error & { statusCode?: number; code?: string; validation?: unknown }, request: FastifyRequest, reply: FastifyReply) {
   if (error instanceof HttpError) return reply.status(error.statusCode).send({ error: error.code, message: error.message })
@@ -68,7 +73,7 @@ export function buildApp(context: AppContext): FastifyInstance {
   // Invitation and reset links are opened before the person has an account.
   const publicApi = new Set([...PUBLIC_API, ...(config.membersEnabled ? LINK_PATHS : [])])
   const app = Fastify({
-    logger: config.production ? { level: 'info', redact: ['req.headers.cookie', 'req.headers.authorization'] } : false,
+    logger: config.production ? { level: 'info', redact: ['req.headers.cookie', 'req.headers.authorization'], serializers: logSerializers } : false,
     bodyLimit: 64 * 1024,
     trustProxy: false,
   })
@@ -79,7 +84,11 @@ export function buildApp(context: AppContext): FastifyInstance {
     reply.header('Referrer-Policy', 'same-origin')
     reply.header('X-Frame-Options', 'DENY')
     reply.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
-    if (!request.url.startsWith('/api/')) {
+    if (config.cookieSecure) reply.header('Strict-Transport-Security', 'max-age=31536000')
+    // Go by the route that will actually run, not just the address as typed: the router
+    // decodes addresses, so /%61pi/... reaches /api/... too.
+    const target = request.routeOptions.url ?? request.url.split('?')[0]
+    if (!target.startsWith('/api/') && !request.url.startsWith('/api/')) {
       reply.header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
       return
     }
@@ -94,9 +103,8 @@ export function buildApp(context: AppContext): FastifyInstance {
       }
     }
 
-    const pathname = request.url.split('?')[0]
-    if (publicApi.has(pathname)) return
-    const token = parseCookies(request.headers.cookie)[SESSION_COOKIE]
+    if (publicApi.has(target)) return
+    const token = sessionToken(request.headers.cookie, config.cookieSecure)
     const session = readSession(db, token)
     if (!session) {
       if (token) reply.header('Set-Cookie', clearedSessionCookie(config.cookieSecure))
@@ -123,15 +131,13 @@ export function buildApp(context: AppContext): FastifyInstance {
   }, async (request: FastifyRequest<{ Body: { email: string; password: string } }>, reply: FastifyReply) => {
     const email = request.body.email.trim().toLowerCase()
     const ip = clientIp(request)
-    if (isThrottled(email, ip)) throw new HttpError(429, 'too_many_attempts', 'Too many sign-in attempts. Wait 15 minutes and try again.')
+    if (!startAttempt(email, ip)) throw new HttpError(429, 'too_many_attempts', 'Too many sign-in attempts. Wait 15 minutes and try again.')
     const user = get<{ id: string; email: string; display_name: string | null; password_hash: string; role: 'owner' | 'member' }>(db,
       'SELECT id, email, display_name, password_hash, role FROM users WHERE email = ?', email)
     const valid = await verifyPassword(request.body.password, user?.password_hash ?? await getDummyHash())
-    if (!user || !valid) {
-      recordFailure(email, ip)
-      throw new HttpError(401, 'invalid_credentials', 'That email and password don’t match.')
-    }
-    clearFailures(email)
+    if (!user || !valid) throw new HttpError(401, 'invalid_credentials', 'That email and password don’t match.')
+    attemptSucceeded(email, ip)
+    endPreviousSession(db, request.headers.cookie)
     const token = createSession(db, user.id, request.headers['user-agent'])
     reply.header('Set-Cookie', sessionCookie(token, config.cookieSecure))
     return { user: { id: user.id, email: user.email, displayName: user.display_name, role: user.role } }
@@ -145,7 +151,7 @@ export function buildApp(context: AppContext): FastifyInstance {
     if (typeof endpoint === 'string' && endpoint.length <= 1000) {
       run(db, 'DELETE FROM push_subscriptions WHERE user_id = ? AND endpoint = ?', request.user.id, endpoint)
     }
-    deleteSession(db, parseCookies(request.headers.cookie)[SESSION_COOKIE])
+    deleteSession(db, sessionToken(request.headers.cookie, config.cookieSecure))
     reply.header('Set-Cookie', clearedSessionCookie(config.cookieSecure))
     return { ok: true }
   })
@@ -182,7 +188,7 @@ export function buildApp(context: AppContext): FastifyInstance {
       // Serve real files; fall back to the app shell for client-side routes.
       const candidate = path.join(staticDir, path.normalize(pathname).replace(/^([/\\])+/, ''))
       if (candidate.startsWith(staticDir) && path.extname(candidate) && fs.existsSync(candidate)) return reply.sendFile(path.relative(staticDir, candidate))
-      if (path.extname(pathname)) return reply.status(404).send('Not found')
+      if (path.extname(pathname)) return reply.status(404).header('Cache-Control', 'no-store').send('Not found')
       // Read per request so a rebuild never leaves the shell pointing at removed assets.
       return reply.header('Cache-Control', 'no-cache').type('text/html').send(fs.readFileSync(indexFile, 'utf8'))
     })

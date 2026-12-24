@@ -4,6 +4,7 @@ import type { AccountBalance, AccountResult, CardSummary, Affected, Bootstrap, C
 import { monthOf } from '../lib/dates'
 import { api, ApiError, errorMessage, setSignedOutHandler } from './api'
 import { markEntryReady } from './perf'
+import { checkDevice } from './pwa'
 
 type State =
   | { status: 'loading' }
@@ -100,6 +101,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setSignedOutHandler(() => dispatch({ type: 'signed-out' }))
     void reload()
   }, [reload])
+
+  // Once per person signing in: stop the previous person's notifications on a shared device.
+  const userId = state.status === 'ready' ? state.data.user.id : null
+  useEffect(() => {
+    if (userId) checkDevice().catch(() => undefined)
+  }, [userId])
 
   // Actions only use dispatch, so they are stable and safe to use as effect dependencies.
   const actions = useMemo<Omit<Store, 'state'>>(() => {

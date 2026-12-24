@@ -9,7 +9,7 @@ The SQLite rebuild is merged into `main` through three stacked pull requests (#1
 ## Completed
 
 - **Server:** Fastify on Node 24 with `node:sqlite` (WAL mode, foreign keys, numbered migrations applied once inside a transaction). BDT amounts are integer poisha, and dates are local `YYYY-MM-DD` in `Asia/Dhaka`. Every query is scoped to the signed-in user.
-- **Sign-in:** one owner, created with `npm run finance -- create-owner`. There is no public sign-up route. Passwords use scrypt. Sessions are random tokens stored only as SHA-256 hashes, in an HttpOnly, SameSite=Lax cookie (Secure in production) with a 30-day idle and 180-day absolute limit. Failed sign-ins are throttled per email and per address. Writes must carry an allowed `Origin`. API responses are `no-store`, and pages send a strict CSP.
+- **Sign-in:** one owner, created with `npm run finance -- create-owner`. There is no public sign-up route. Passwords use scrypt. Sessions are random tokens stored only as SHA-256 hashes, in an HttpOnly, SameSite=Lax cookie (Secure in production) with a 30-day idle and 180-day absolute limit. Attempts are counted before the password is checked and throttled per email and per address. Over HTTPS the cookie is `__Host-finance_session`. A password change or reset ends other sessions, waiting reset links and other devices' notifications. Writes must carry an allowed `Origin`. API responses are `no-store`, and pages send a strict CSP.
 - **Quick entry:** the amount field is usable before data loads. Defaults are expense, today and the last-used account, with the six most-used categories as chips. Each draft has a client request id: a retry returns the stored record (no duplicates), and double taps send one request. The save response carries the affected month totals, balances and category budgets, so nothing else reloads. Saved entries can be undone. Recent list, edit and delete are included.
 - **Transfers** between the owner's accounts: a third mode in quick entry, shown in Recent and as a "Transfers" view in Activity (filter by month, by either account and by note), editable and deletable. Balances are opening balance + income − expenses + transfers in − transfers out. Monthly totals, budgets and insights ignore transfers.
 - **Account limits:** a minimum balance and a restricted flag (with where it can be used) per account. Settings shows what's spendable, and Decide counts only spendable money minus what's owed, listing what it left out.
@@ -37,6 +37,12 @@ The SQLite rebuild is merged into `main` through three stacked pull requests (#1
 2. Set up the porichoy copy at `finance.porichoy.tech` with members, managed from `finance.mezbaul.bd` (rollout steps in the members plan; then add "A copy with members" to `docs/deployment.md`).
 3. Choose the AI provider and approve the summary fields before wiring `/api/purchases/explain`.
 4. Optional later: offline expense writes (queued drafts that reuse their request id).
+
+### Security check (2026-12-24)
+
+A check of security, cookies, caches and the database before more people join porichoy. No way was found for one person to read or change another's records. Fixes, in order:
+
+1. **Sign-in and sessions.** Password guesses sent at the same time no longer pass the limit. The sign-in and origin checks follow the matched route, so an encoded address (`/%61pi/...`) gets them too. The cookie is bound to its host (`__Host-`), so everyone signs in once more after this update. HSTS is sent over HTTPS, 404s aren't cached, and logs leave out query strings. The app names its device after loading (`/api/push/device`), so the next person on a shared device stops the previous person's reminders there.
 
 ### Change log
 

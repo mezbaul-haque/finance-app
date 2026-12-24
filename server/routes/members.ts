@@ -4,8 +4,8 @@ import { clientIp, HttpError } from '../app.ts'
 import type { DB } from '../db.ts'
 import { get, transaction } from '../db.ts'
 import {
-  MIN_PASSWORD_LENGTH, clearFailures, clearedSessionCookie, consumeLink, createSession, hashPassword, hashToken, insertUser, inspectLink, isThrottled,
-  recordFailure, sessionCookie, setPasswordHash, verifyPassword,
+  MIN_PASSWORD_LENGTH, attemptSucceeded, clearedSessionCookie, consumeLink, createSession, endPreviousSession, hashPassword, hashToken, insertUser, inspectLink, isThrottled,
+  recordFailure, sessionCookie, setPasswordHash, startAttempt, verifyPassword,
 } from '../auth.ts'
 import type { Source } from '../people.ts'
 import { invite, listPeople, logAction, removeMember, resetLink, revokeLink } from '../people.ts'
@@ -29,13 +29,12 @@ const tooMany = () => new HttpError(429, 'too_many_attempts', 'Too many attempts
 export async function confirmPassword(db: DB, request: FastifyRequest, given: string | undefined) {
   const { email, id } = request.user
   const ip = clientIp(request)
-  if (isThrottled(email, ip)) throw tooMany()
+  if (!startAttempt(email, ip)) throw tooMany()
   const row = get<{ password_hash: string }>(db, 'SELECT password_hash FROM users WHERE id = ?', id)
   if (!given || !row || !(await verifyPassword(given, row.password_hash))) {
-    recordFailure(email, ip)
     throw new HttpError(403, 'wrong_password', 'That password isn’t right.')
   }
-  clearFailures(email)
+  attemptSucceeded(email, ip)
 }
 
 export const ownerOnly = async (request: FastifyRequest) => {
@@ -86,13 +85,13 @@ export async function memberRoutes(app: FastifyInstance, { db, config }: AppCont
 
   // ---- Your own account (every copy) -------------------------------------------------
 
-  /** Changing your password signs out your other sessions and keeps this one. */
+  /** Changing your password signs out your other devices and stops their notifications. This device (`endpoint`) keeps both. */
   app.post('/api/account/password', {
-    schema: { body: s.object({ currentPassword: password, newPassword: password }, ['currentPassword', 'newPassword']) },
-  }, async (request: Req<{ currentPassword: string; newPassword: string }>, reply: FastifyReply) => {
+    schema: { body: s.object({ currentPassword: password, newPassword: password, endpoint: { type: 'string', maxLength: 1000 } }, ['currentPassword', 'newPassword']) },
+  }, async (request: Req<{ currentPassword: string; newPassword: string; endpoint?: string }>, reply: FastifyReply) => {
     await confirmPassword(db, request, request.body.currentPassword)
     if (request.body.newPassword.length < MIN_PASSWORD_LENGTH) throw new HttpError(400, 'weak_password', `Use a password of at least ${MIN_PASSWORD_LENGTH} characters.`)
-    setPasswordHash(db, request.user.id, await hashPassword(request.body.newPassword))
+    setPasswordHash(db, request.user.id, await hashPassword(request.body.newPassword), request.body.endpoint)
     logAction(db, 'self', 'change_password', request.user.email)
     reply.header('Set-Cookie', sessionCookie(createSession(db, request.user.id, request.headers['user-agent']), config.cookieSecure))
     return { ok: true }
@@ -142,6 +141,7 @@ export async function memberRoutes(app: FastifyInstance, { db, config }: AppCont
       logAction(db, 'self', 'reset_password', link.email)
       return link.userId
     })
+    endPreviousSession(db, request.headers.cookie)
     reply.header('Set-Cookie', sessionCookie(createSession(db, userId, request.headers['user-agent']), config.cookieSecure))
     const user = get<{ id: string; email: string; display_name: string | null; role: 'owner' | 'member' }>(db, 'SELECT id, email, display_name, role FROM users WHERE id = ?', userId)!
     return { user: { id: user.id, email: user.email, displayName: user.display_name, role: user.role } }

@@ -3,7 +3,7 @@ import { useI18n } from '../../app/i18n'
 import type { PushStatus, Settings as SettingsType } from '../../lib/api-types'
 import { api, errorMessage } from '../../app/api'
 import { useData, useStore } from '../../app/store'
-import { currentSubscription, isIos, isStandalone, pushSupported, subscribeToPush } from '../../app/pwa'
+import { checkDevice, currentSubscription, isIos, isStandalone, pushSupported, subscribeToPush } from '../../app/pwa'
 import { Button, Card, Field, Notice, Toggle } from '../../components/ui'
 
 export default function Notifications() {
@@ -18,7 +18,7 @@ export default function Notifications() {
 
   useEffect(() => {
     api<PushStatus>('GET', '/api/push').then(setPush).catch(() => undefined)
-    currentSubscription().then(subscription => setSubscribed(!!subscription)).catch(() => undefined)
+    checkDevice().then(setSubscribed).catch(() => undefined)
   }, [])
 
   const update = async (patch: Partial<SettingsType>) => {
