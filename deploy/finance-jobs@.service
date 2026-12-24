@@ -4,6 +4,8 @@ Description=Finance reminders and alerts (%i)
 
 [Service]
 Type=oneshot
+# A stuck run must not block the next one.
+TimeoutStartSec=5min
 User=finance-%i
 Group=finance-%i
 WorkingDirectory=/opt/finance/app

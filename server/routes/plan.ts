@@ -146,6 +146,7 @@ export async function planRoutes(app: FastifyInstance, { db, push }: AppContext)
     },
   }, async (request: Req<{ endpoint: string; keys: { p256dh: string; auth: string } }>) => {
     if (!push.configured) throw new HttpError(503, 'push_not_configured', 'Notifications are not set up on the server yet.')
+    if (!push.accepts(request.body.endpoint)) throw new HttpError(400, 'unknown_push_service', 'This browser’s notification service isn’t supported.')
     run(db, `INSERT INTO push_subscriptions (id, user_id, endpoint, p256dh, auth, user_agent) VALUES (?, ?, ?, ?, ?, ?)
              ON CONFLICT (endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth, failure_count = 0`,
       randomUUID(), request.user.id, request.body.endpoint, request.body.keys.p256dh, request.body.keys.auth, request.headers['user-agent']?.slice(0, 200) ?? null)
@@ -180,6 +181,6 @@ export async function planRoutes(app: FastifyInstance, { db, push }: AppContext)
       body: 'Bill reminders and budget alerts will arrive here.', url: '/settings',
       deliverAfter: now.toISOString(), expiresAt: new Date(now.getTime() + 3_600_000).toISOString(),
     })
-    return deliverPending(db, push, now)
+    return deliverPending(db, push, now, request.user.id)
   })
 }

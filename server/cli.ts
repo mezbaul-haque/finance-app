@@ -96,7 +96,10 @@ switch (command) {
   }
   case 'jobs': {
     const db = openDatabase(config.dbPath)
-    console.log(await runJobs(db, createPushSender(config)))
+    const report = await runJobs(db, createPushSender(config))
+    console.log(report)
+    // Everyone else's reminders were still handled; failing makes the problem visible in systemctl.
+    if (report.errors) process.exitCode = 1
     break
   }
   case 'vapid-keys': {

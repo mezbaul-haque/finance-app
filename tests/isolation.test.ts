@@ -162,7 +162,7 @@ test("reminders go only to their own user's devices, and signing out forgets onl
   const { a, b, db, ownerId, otherId } = await twoUsers()
   const ids = await seedA(a)
   const sentTo: { endpoint: string; title: string }[] = []
-  const push: PushSender = { configured: true, publicKey: 'test-key', async send(target, message) { sentTo.push({ endpoint: target.endpoint, title: message.title }); return 'sent' } }
+  const push: PushSender = { configured: true, publicKey: 'test-key', accepts: () => true, async send(target, message) { sentTo.push({ endpoint: target.endpoint, title: message.title }); return 'sent' } }
   const keys = { p256dh: 'key', auth: 'auth' }
   assert.equal((await a('POST', '/api/push/subscriptions', { endpoint: 'https://push.example/a-device', keys })).status, 200)
   assert.equal((await b('POST', '/api/push/subscriptions', { endpoint: 'https://push.example/b-device', keys })).status, 200)

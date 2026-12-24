@@ -46,6 +46,8 @@ A check of security, cookies, caches and the database before more people join po
 
 1. **Sign-in and sessions.** Password guesses sent at the same time no longer pass the limit. The sign-in and origin checks follow the matched route, so an encoded address (`/%61pi/...`) gets them too. The cookie is bound to its host (`__Host-`), so everyone signs in once more after this update. HSTS is sent over HTTPS, 404s aren't cached, and logs leave out query strings. The app names its device after loading (`/api/push/device`), so the next person on a shared device stops the previous person's reminders there.
 
+2. **Reminders.** An error in one person's records or one notification is logged and skipped, so everyone else's reminders still go out; the job then exits with an error so `systemctl` shows it. Push addresses must belong to Google, Mozilla, Apple or Microsoft, sends time out after 10 seconds, and a jobs run after 5 minutes. "Send a test" handles only your own notifications.
+
 ### Change log
 
 - **2026-12-04** — Added an English/Bangla switch with a device-local preference, localized screens and number/date formats, and support for Bangla digits in amount inputs.
