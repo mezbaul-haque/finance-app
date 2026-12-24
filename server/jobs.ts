@@ -126,68 +126,92 @@ const KIND_SETTING = { bill: 'billRemindersEnabled', budget: 'budgetAlertsEnable
 
 type PendingRow = { id: string; user_id: string; dedupe_key: string; kind: NotificationKind; title: string; body: string; url: string }
 
-export type DeliveryReport = { sent: number; deferred: number; expired: number; cancelled: number; failed: number }
+export type DeliveryReport = { sent: number; deferred: number; expired: number; cancelled: number; failed: number; errors: number }
 
-/** Sends due notifications, respecting quiet hours and the owner's toggles. */
-export async function deliverPending(db: DB, push: PushSender, now: Date = new Date()): Promise<DeliveryReport> {
-  const report: DeliveryReport = { sent: 0, deferred: 0, expired: 0, cancelled: 0, failed: 0 }
+const logError = (what: string, id: string, error: unknown) => console.error(`${what} ${id} failed:`, error instanceof Error ? error.message : error)
+
+/**
+ * Sends due notifications, respecting quiet hours and each person's toggles: everyone's, or
+ * only `onlyUserId`'s. A problem with one notification never stops the others.
+ */
+export async function deliverPending(db: DB, push: PushSender, now: Date = new Date(), onlyUserId: string | null = null): Promise<DeliveryReport> {
+  const report: DeliveryReport = { sent: 0, deferred: 0, expired: 0, cancelled: 0, failed: 0, errors: 0 }
   const nowIso = now.toISOString()
-  report.expired = Number(run(db, "UPDATE notifications SET status = 'expired' WHERE status = 'pending' AND expires_at <= ?", nowIso).changes)
+  report.expired = Number(run(db, "UPDATE notifications SET status = 'expired' WHERE status = 'pending' AND expires_at <= ? AND user_id = COALESCE(?, user_id)", nowIso, onlyUserId).changes)
   // A row stuck in "sending" means a run stopped mid-send. Don't resend: it may have arrived.
-  report.failed += Number(run(db, "UPDATE notifications SET status = 'failed', last_error = 'interrupted' WHERE status = 'sending' AND claimed_at <= ?",
-    new Date(now.getTime() - STALE_SENDING_MS).toISOString()).changes)
+  report.failed += Number(run(db, "UPDATE notifications SET status = 'failed', last_error = 'interrupted' WHERE status = 'sending' AND claimed_at <= ? AND user_id = COALESCE(?, user_id)",
+    new Date(now.getTime() - STALE_SENDING_MS).toISOString(), onlyUserId).changes)
 
-  const pending = all<PendingRow>(db, "SELECT id, user_id, dedupe_key, kind, title, body, url FROM notifications WHERE status = 'pending' AND deliver_after <= ? ORDER BY created_at", nowIso)
+  const pending = all<PendingRow>(db, "SELECT id, user_id, dedupe_key, kind, title, body, url FROM notifications WHERE status = 'pending' AND deliver_after <= ? AND user_id = COALESCE(?, user_id) ORDER BY created_at", nowIso, onlyUserId)
   for (const row of pending) {
-    const settings = getSettings(db, row.user_id)
-    if (row.kind !== 'test' && (!settings.notificationsEnabled || !settings[KIND_SETTING[row.kind]])) {
-      run(db, "UPDATE notifications SET status = 'cancelled' WHERE id = ? AND status = 'pending'", row.id)
-      report.cancelled++
-      continue
-    }
-    if (row.kind !== 'test' && inQuietHours(settings.quietHoursStart, settings.quietHoursEnd, minutesOfDayIn(settings.timeZone, now))) {
-      report.deferred++
-      continue
-    }
-    const targets = all<{ id: string; endpoint: string; p256dh: string; auth: string }>(db, 'SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?', row.user_id)
-    if (!targets.length || !push.configured) {
-      report.deferred++
-      continue
-    }
-    const claimed = run(db, "UPDATE notifications SET status = 'sending', attempts = attempts + 1, claimed_at = ? WHERE id = ? AND status = 'pending'", nowIso, row.id).changes === 1
-    if (!claimed) continue
-
-    let delivered = false
-    for (const target of targets) {
-      const outcome = await push.send(target, { title: row.title, body: row.body, url: row.url, tag: row.dedupe_key }, row.dedupe_key)
-      if (outcome === 'sent') {
-        delivered = true
-        run(db, 'UPDATE push_subscriptions SET last_success_at = ?, failure_count = 0 WHERE id = ?', nowIso, target.id)
-      } else if (outcome === 'gone') {
-        run(db, 'DELETE FROM push_subscriptions WHERE id = ?', target.id)
-      } else {
-        run(db, 'UPDATE push_subscriptions SET failure_count = failure_count + 1 WHERE id = ?', target.id)
-      }
-    }
-    if (delivered) {
-      run(db, "UPDATE notifications SET status = 'sent', sent_at = ? WHERE id = ?", nowIso, row.id)
-      report.sent++
-    } else {
-      const attempts = get<{ attempts: number }>(db, 'SELECT attempts FROM notifications WHERE id = ?', row.id)!.attempts
-      const status = attempts >= MAX_ATTEMPTS ? 'failed' : 'pending'
-      run(db, "UPDATE notifications SET status = ?, last_error = 'push_failed' WHERE id = ?", status, row.id)
-      if (status === 'failed') report.failed++
-      else report.deferred++
+    try {
+      await deliverOne(db, push, row, now, report)
+    } catch (error) {
+      report.errors++
+      logError('Notification', row.id, error)
     }
   }
   return report
 }
 
+async function deliverOne(db: DB, push: PushSender, row: PendingRow, now: Date, report: DeliveryReport) {
+  const nowIso = now.toISOString()
+  const settings = getSettings(db, row.user_id)
+  if (row.kind !== 'test' && (!settings.notificationsEnabled || !settings[KIND_SETTING[row.kind]])) {
+    run(db, "UPDATE notifications SET status = 'cancelled' WHERE id = ? AND status = 'pending'", row.id)
+    report.cancelled++
+    return
+  }
+  if (row.kind !== 'test' && inQuietHours(settings.quietHoursStart, settings.quietHoursEnd, minutesOfDayIn(settings.timeZone, now))) {
+    report.deferred++
+    return
+  }
+  const targets = all<{ id: string; endpoint: string; p256dh: string; auth: string }>(db, 'SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?', row.user_id)
+  if (!targets.length || !push.configured) {
+    report.deferred++
+    return
+  }
+  const claimed = run(db, "UPDATE notifications SET status = 'sending', attempts = attempts + 1, claimed_at = ? WHERE id = ? AND status = 'pending'", nowIso, row.id).changes === 1
+  if (!claimed) return
+
+  let delivered = false
+  for (const target of targets) {
+    const outcome = await push.send(target, { title: row.title, body: row.body, url: row.url, tag: row.dedupe_key }, row.dedupe_key)
+    if (outcome === 'sent') {
+      delivered = true
+      run(db, 'UPDATE push_subscriptions SET last_success_at = ?, failure_count = 0 WHERE id = ?', nowIso, target.id)
+    } else if (outcome === 'gone') {
+      run(db, 'DELETE FROM push_subscriptions WHERE id = ?', target.id)
+    } else {
+      run(db, 'UPDATE push_subscriptions SET failure_count = failure_count + 1 WHERE id = ?', target.id)
+    }
+  }
+  if (delivered) {
+    run(db, "UPDATE notifications SET status = 'sent', sent_at = ? WHERE id = ?", nowIso, row.id)
+    report.sent++
+  } else {
+    const attempts = get<{ attempts: number }>(db, 'SELECT attempts FROM notifications WHERE id = ?', row.id)!.attempts
+    const status = attempts >= MAX_ATTEMPTS ? 'failed' : 'pending'
+    run(db, "UPDATE notifications SET status = ?, last_error = 'push_failed' WHERE id = ?", status, row.id)
+    if (status === 'failed') report.failed++
+    else report.deferred++
+  }
+}
+
 export async function runJobs(db: DB, push: PushSender, now: Date = new Date()) {
   let queued = 0
-  for (const user of all<{ id: string }>(db, 'SELECT id FROM users')) queued += scheduleForUser(db, user.id, now)
+  let scheduleErrors = 0
+  for (const user of all<{ id: string }>(db, 'SELECT id FROM users')) {
+    // One person's records must never stop everyone else's reminders.
+    try {
+      queued += scheduleForUser(db, user.id, now)
+    } catch (error) {
+      scheduleErrors++
+      logError('Scheduling for user', user.id, error)
+    }
+  }
   const delivery = await deliverPending(db, push, now)
   pruneSessions(db)
   run(db, "DELETE FROM notifications WHERE status IN ('sent', 'expired', 'cancelled', 'failed') AND created_at < ?", new Date(now.getTime() - 180 * 86_400_000).toISOString())
-  return { queued, ...delivery }
+  return { queued, ...delivery, errors: delivery.errors + scheduleErrors }
 }

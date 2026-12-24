@@ -10,7 +10,7 @@ export const PASSWORD = 'correct horse battery'
 
 export function fakePush(): PushSender & { sent: string[] } {
   const sent: string[] = []
-  return { configured: true, publicKey: 'test-key', sent, async send(_target, message) { sent.push(message.tag); return 'sent' } }
+  return { configured: true, publicKey: 'test-key', sent, accepts: () => true, async send(_target, message) { sent.push(message.tag); return 'sent' } }
 }
 
 /** A test app on an in-memory database. `config` overrides settings such as `membersEnabled`. */

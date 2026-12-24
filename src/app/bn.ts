@@ -243,6 +243,7 @@ export const bangla: Readonly<Record<string, string>> = {
   "The test couldn’t be delivered. Turn notifications off and on for this device.": "পরীক্ষামূলক বিজ্ঞপ্তি পৌঁছায়নি। এই ডিভাইসে বিজ্ঞপ্তি বন্ধ করে আবার চালু করুন।",
   "There were no new budgets to copy from last month.": "গত মাস থেকে কপি করার মতো নতুন বাজেট পাওয়া যায়নি।",
   "These repeated in at least three recent months with similar amounts.": "সাম্প্রতিক অন্তত তিন মাসে কাছাকাছি পরিমাণে এই লেনদেনগুলো হয়েছে।",
+  "This browser’s notification service isn’t supported.": "এই ব্রাউজারের বিজ্ঞপ্তি সেবা এখানে চলে না।",
   "This browser doesn’t support notifications.": "এই ব্রাউজারে বিজ্ঞপ্তি চলে না।",
   "This device will receive Finance notifications.": "এই ডিভাইসে ফাইন্যান্সের বিজ্ঞপ্তি আসবে।",
   "This device won’t receive notifications.": "এই ডিভাইসে আর বিজ্ঞপ্তি আসবে না।",
