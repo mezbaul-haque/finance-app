@@ -86,13 +86,15 @@ export function resetLink(db: DB, origin: string, userId: string, source: Source
   })
 }
 
-/** Removes a member and, through ON DELETE CASCADE, every record they kept. The owner can't be removed. */
+/** Removes a member, their links and, through ON DELETE CASCADE, every record they kept. The owner can't be removed. */
 export function removeMember(db: DB, userId: string, source: Source): { email: string } {
   return transaction(db, () => {
     const user = get<{ email: string; role: Role }>(db, 'SELECT email, role FROM users WHERE id = ?', userId)
     if (!user) throw new HttpError(404, 'not_found', 'That person was not found.')
     if (user.role !== 'member') throw new HttpError(400, 'cannot_remove_owner', 'The owner account can’t be removed.')
     run(db, 'DELETE FROM users WHERE id = ?', userId)
+    // Their invitation isn't tied to the account, and holds their email and name.
+    run(db, 'DELETE FROM user_links WHERE email = ?', user.email)
     logAction(db, source, source === 'self' ? 'delete_own_account' : 'remove_member', user.email)
     return { email: user.email }
   })

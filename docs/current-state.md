@@ -48,6 +48,8 @@ A check of security, cookies, caches and the database before more people join po
 
 2. **Reminders.** An error in one person's records or one notification is logged and skipped, so everyone else's reminders still go out; the job then exits with an error so `systemctl` shows it. Push addresses must belong to Google, Mozilla, Apple or Microsoft, sends time out after 10 seconds, and a jobs run after 5 minutes. "Send a test" handles only your own notifications.
 
+3. **Database, backups and updates.** A save is on disk before the app confirms it (`synchronous = FULL`), and two processes can't apply the same migration twice. A backup taken while someone saves is taken again instead of failing. Backups keep the newest 30 plus the last of each of the newest 30 days. `check` confirms that no record points at another person's account, category or rule; every backup runs it too. Removing a member also deletes their invitation, and finished links are pruned a month after they expire. A page left open across an update reloads itself when a screen file is gone, and a broken screen shows a message instead of a blank page.
+
 ### Change log
 
 - **2026-12-04** — Added an English/Bangla switch with a device-local preference, localized screens and number/date formats, and support for Bangla digits in amount inputs.
