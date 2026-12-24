@@ -50,7 +50,7 @@ A check of security, cookies, caches and the database before more people join po
 
 4. **Automatic updates.** New versions are installed, built and tested as the unprivileged `finance-build` user in a sandbox instead of as root. The user is created once (`docs/deployment.md`); without it, updates stop safely. The check also found `/opt/finance/node` owned by the login user instead of root, so any program running as that user could have changed the Node that root runs. Fix once with `sudo chown -R root:root /opt/finance/node-v*`; the guide now unpacks it as root's.
 
-Still open: protecting `main` on GitHub, off-site backups, and telling members that removed records stay in older backups for a while.
+`main` on GitHub now needs a pull request and refuses force pushes, for the owner too. Still open: off-site backups, and telling members that removed records stay in older backups for a while.
 
 ### Change log
 
