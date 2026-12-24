@@ -243,3 +243,82 @@ curl -s https://$DOMAIN/api/health                 # {"ok":true}
 ```
 
 Then delete `~/.cloudflared/cert-$NAME.pem` and `~/.cloudflared/$ID.json`: the service uses its own copy in `/etc/cloudflared-$NAME/`, and the cert can manage tunnels and DNS across their whole account. Log in again the same way if their tunnel or DNS needs changing later.
+
+## A copy with members (porichoy)
+
+`finance.porichoy.tech` is an additional copy with **members**. Besides its owner, it holds people the owner invited, each with their own account in this copy's database. The owner manages them from Settings → People, either on `finance.porichoy.tech` or from the owner account on `finance.mezbaul.bd`. `finance.mezbaul.bd` and `finance.nawsad.bd` stay single-owner. Product decisions are in `docs/product.md`.
+
+| | Value |
+|---|---|
+| System user, database, backups | `finance-porichoy`, `/var/lib/finance-porichoy` |
+| Environment | `/etc/finance-porichoy/finance.env` |
+| Public port | `127.0.0.1:8791`, published as `finance.porichoy.tech` through the same tunnel as `finance.mezbaul.bd` (the zone is in the same Cloudflare account) |
+| Private admin port | `127.0.0.1:8792`, for `finance.mezbaul.bd` only. **Never add it to the tunnel config.** |
+| Set up with | `deploy/setup-porichoy.sh`, on 2026-12-24 |
+
+Like every copy, it gets automatic updates and pre-update backups because it has an `/etc/finance-*/` folder. Its nightly backups and reminders run from `finance-backup@porichoy.timer` and `finance-jobs@porichoy.timer`.
+
+### How it's configured
+
+The porichoy env file has, besides the usual lines:
+
+```
+FINANCE_MEMBERS=on
+FINANCE_ADMIN_PORT=8792
+FINANCE_ADMIN_TOKEN_SHA256=<hash of the admin key>
+```
+
+`/etc/finance/finance.env` (the managing copy) has:
+
+```
+FINANCE_REMOTE_ADMIN_URL=http://127.0.0.1:8792
+FINANCE_REMOTE_ADMIN_TOKEN=<the admin key>
+```
+
+The admin key is made by `admin-token` and written straight into the two files; it's never shown. Porichoy keeps only its SHA-256. The browser never talks to port 8792. `finance.mezbaul.bd`'s server calls it, and only for its signed-in owner, who must type their password again to reset or remove someone. Porichoy logs every people action, with where it came from, in its `admin_actions` table.
+
+A half-done setup refuses to start, for example an admin port without the hash, or without members on.
+
+### Managing people
+
+- **In the app:** Settings → People. Invitation links last 7 days and reset links 24 hours. Each works once and is shown once; you send it yourself. Finance sends no email.
+- **Over SSH**, if both apps are down: `sudo /opt/finance/app/deploy/finance-cli --copy porichoy invite --email <email>` or `… reset-link --email <email>`. Each prints a link.
+- **Trust:** anyone who can sign in as the owner of `finance.mezbaul.bd`, or read `/etc/finance/finance.env`, can invite, reset and remove porichoy's people. They can't read members' records through it: the admin port exposes only names, emails, dates and links. As with every copy, whoever has `sudo` here can read the database itself, and the join page says so.
+
+### Rotating the admin key
+
+Do this if `/etc/finance/finance.env` may have been exposed:
+
+```bash
+KEYS=$(/opt/finance/node/bin/node /opt/finance/app/server/cli.ts admin-token 2>/dev/null)
+HASH=$(sed -n 's/^FINANCE_ADMIN_TOKEN_SHA256=//p' <<<"$KEYS"); TOKEN=$(sed -n 's/^FINANCE_REMOTE_ADMIN_TOKEN=//p' <<<"$KEYS")
+sudo sed -i "s#^FINANCE_ADMIN_TOKEN_SHA256=.*#FINANCE_ADMIN_TOKEN_SHA256=$HASH#" /etc/finance-porichoy/finance.env
+sudo sed -i "s#^FINANCE_REMOTE_ADMIN_TOKEN=.*#FINANCE_REMOTE_ADMIN_TOKEN=$TOKEN#" /etc/finance/finance.env
+unset KEYS HASH TOKEN
+sudo systemctl restart finance@porichoy finance
+```
+
+The old key stops working at the restart.
+
+### Checks
+
+```bash
+curl -s https://finance.porichoy.tech/api/health                       # {"ok":true}
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8792/admin/people   # 401 without the key
+ss -ltn | grep 8792                                                     # 127.0.0.1:8792 only
+grep 8792 /etc/cloudflared/config.yml                                   # nothing
+```
+
+On the public site, `/admin/people` returns the app's HTML page, as any unknown path does. The admin routes exist only on the private port.
+
+### Undoing it
+
+1. `sudo systemctl disable --now finance@porichoy finance-jobs@porichoy.timer finance-backup@porichoy.timer`.
+2. Put back `/etc/finance/finance.env.before-porichoy` and `/etc/cloudflared/config.yml.before-porichoy`, then restart `finance` and `cloudflared`.
+3. Delete the `finance.porichoy.tech` DNS record.
+
+Keep `/var/lib/finance-porichoy` until its people have exported their data.
+
+### If the copies move to a VPS
+
+Move them together and nothing changes. If porichoy and `finance.mezbaul.bd` end up on different machines, port 8792 needs a private network between them, such as WireGuard. Never publish it.
