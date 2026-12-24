@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { addDays, todayIn } from '../src/lib/dates.ts'
 import { expectNoSeriousA11yIssues, mainNav, signIn, tag } from './helpers.ts'
 
 test('a credit card shows what is owed, credit left and the statement, and a payment is a transfer', async ({ page }) => {
@@ -12,10 +13,14 @@ test('a credit card shows what is owed, credit left and the statement, and a pay
   await expect(dialog.getByLabel('Minimum balance (৳)')).toHaveCount(0)
   await dialog.getByLabel('Owed when you started (৳)').fill('2000')
   await dialog.getByLabel('Credit limit (৳)').fill('10000')
-  // A statement that closed before today, so today's payment counts against it.
-  const dayToday = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Dhaka', day: 'numeric' }).format(new Date()))
-  await dialog.getByLabel('Statement day').selectOption(dayToday === 1 ? '2' : '1')
-  await dialog.getByLabel('Payment due day').selectOption('20')
+  // A statement that closed before today, so today's payment counts against it,
+  // and a due day of tomorrow, so that statement is still ahead of its due date
+  // on any day of the month (on the last day, tomorrow's day is the 1st).
+  const today = todayIn()
+  const dueDay = Number(addDays(today, 1).slice(8))
+  const statementDay = Number(today.slice(8)) === 1 ? 3 : 1
+  await dialog.getByLabel('Statement day').selectOption(String(statementDay))
+  await dialog.getByLabel('Payment due day').selectOption(String(dueDay))
   await dialog.getByLabel('Minimum payment (%)').fill('5')
   await dialog.getByLabel('But at least (৳)').fill('500')
   await expectNoSeriousA11yIssues(page)
