@@ -6,7 +6,12 @@ import { get, run, transaction } from './db.ts'
 
 const scryptAsync = promisify(scrypt) as (password: string, salt: Buffer, keylen: number, options: { N: number; r: number; p: number; maxmem: number }) => Promise<Buffer>
 
-export const SESSION_COOKIE = 'finance_session'
+const COOKIE_NAME = 'finance_session'
+/**
+ * Over HTTPS the cookie has the __Host- prefix: browsers then accept it only from this exact
+ * host, so another site on the same domain can't plant one. Plain http (development) can't use it.
+ */
+export const sessionCookieName = (secure: boolean) => (secure ? `__Host-${COOKIE_NAME}` : COOKIE_NAME)
 export const SESSION_IDLE_DAYS = 30
 const SESSION_ABSOLUTE_DAYS = 180
 export const MIN_PASSWORD_LENGTH = 10
@@ -70,11 +75,17 @@ export async function createUser(db: DB, input: { email: string; password: strin
   return insertUser(db, { ...input, passwordHash: await hashPassword(input.password) })
 }
 
-/** Replaces a password hash and signs out every session of that user. */
-export function setPasswordHash(db: DB, userId: string, passwordHash: string) {
+/**
+ * Replaces a password hash and cuts off everything that relied on the old one: every
+ * session, any reset link still waiting, and notifications on every device except
+ * `keepEndpoint` (the device the person is changing their password on).
+ */
+export function setPasswordHash(db: DB, userId: string, passwordHash: string, keepEndpoint: string | null = null) {
   transaction(db, () => {
     run(db, "UPDATE users SET password_hash = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?", passwordHash, userId)
     run(db, 'DELETE FROM sessions WHERE user_id = ?', userId)
+    run(db, "UPDATE user_links SET revoked_at = ? WHERE purpose = 'reset' AND user_id = ? AND used_at IS NULL AND revoked_at IS NULL", new Date().toISOString(), userId)
+    run(db, 'DELETE FROM push_subscriptions WHERE user_id = ? AND endpoint IS NOT ?', userId, keepEndpoint)
   })
 }
 
@@ -123,6 +134,15 @@ export function readSession(db: DB, token: string | undefined): SessionRead | nu
 
 export function deleteSession(db: DB, token: string | undefined) {
   if (token) run(db, 'DELETE FROM sessions WHERE token_hash = ?', hashToken(token))
+}
+
+/** The session token in a request's cookies. */
+export const sessionToken = (cookieHeader: string | undefined, secure: boolean): string | undefined => parseCookies(cookieHeader)[sessionCookieName(secure)]
+
+/** Ends the session a browser already had, before it gets a new one (also under the older, unprefixed cookie name). */
+export function endPreviousSession(db: DB, cookieHeader: string | undefined) {
+  const cookies = parseCookies(cookieHeader)
+  for (const secure of [true, false]) deleteSession(db, cookies[sessionCookieName(secure)])
 }
 
 // ---- One-time links (invitations and password resets) ---------------------------
@@ -181,8 +201,22 @@ export function recordFailure(email: string, ip: string) {
   }
 }
 
-export function clearFailures(email: string) {
+/**
+ * Counts a password attempt before the slow password check, so guesses sent at the same
+ * time can't all slip in under the limit. Returns false when the limit is already reached.
+ * Call `attemptSucceeded` when the password was right.
+ */
+export function startAttempt(email: string, ip: string): boolean {
+  if (isThrottled(email, ip)) return false
+  recordFailure(email, ip)
+  return true
+}
+
+/** Clears the email's count and takes this attempt back off the address's. */
+export function attemptSucceeded(email: string, ip: string) {
   failures.delete(`email:${email}`)
+  const entry = failures.get(`ip:${ip}`)
+  if (entry && entry.count > 0) entry.count--
 }
 
 export function resetThrottleForTests() {
@@ -203,9 +237,9 @@ export function parseCookies(header: string | undefined): Record<string, string>
 }
 
 export function sessionCookie(token: string, secure: boolean): string {
-  return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_IDLE_DAYS * 86400}${secure ? '; Secure' : ''}`
+  return `${sessionCookieName(secure)}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_IDLE_DAYS * 86400}${secure ? '; Secure' : ''}`
 }
 
 export function clearedSessionCookie(secure: boolean): string {
-  return `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure ? '; Secure' : ''}`
+  return `${sessionCookieName(secure)}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure ? '; Secure' : ''}`
 }

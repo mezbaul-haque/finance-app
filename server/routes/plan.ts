@@ -8,6 +8,7 @@ import { getSettings } from '../finance.ts'
 import { getRule, listRules } from '../recurring.ts'
 import { checkReferences, createTransaction, userToday } from './finance.ts'
 import { deliverPending, enqueue } from '../jobs.ts'
+import type { PushDevice } from '../../src/lib/api-types.ts'
 import { addDays, isValidDate } from '../../src/lib/dates.ts'
 import type { HistoryTransaction, RecurringRuleInput } from '../../src/lib/recurring.ts'
 import { detectRecurring, nextDueDate, suggestionKey } from '../../src/lib/recurring.ts'
@@ -149,6 +150,19 @@ export async function planRoutes(app: FastifyInstance, { db, push }: AppContext)
              ON CONFLICT (endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth, failure_count = 0`,
       randomUUID(), request.user.id, request.body.endpoint, request.body.keys.p256dh, request.body.keys.auth, request.headers['user-agent']?.slice(0, 200) ?? null)
     return { ok: true }
+  })
+
+  /**
+   * The app names its own device after loading. If someone else used this device before, their
+   * subscription is removed, so their reminders stop arriving here. Says whether the
+   * signed-in person gets notifications on it.
+   */
+  app.post('/api/push/device', {
+    schema: { body: s.object({ endpoint: { type: 'string', minLength: 10, maxLength: 1000 } }, ['endpoint']) },
+  }, async (request: Req<{ endpoint: string }>): Promise<PushDevice> => {
+    const { endpoint } = request.body
+    run(db, 'DELETE FROM push_subscriptions WHERE endpoint = ? AND user_id <> ?', endpoint, request.user.id)
+    return { subscribed: !!get(db, 'SELECT 1 FROM push_subscriptions WHERE endpoint = ? AND user_id = ?', endpoint, request.user.id) }
   })
 
   app.post('/api/push/unsubscribe', {

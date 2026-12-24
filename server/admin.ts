@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify'
 import { createHash, timingSafeEqual } from 'node:crypto'
 import type { Config } from './config.ts'
 import type { DB } from './db.ts'
-import { errorHandler, HttpError } from './app.ts'
+import { errorHandler, HttpError, logSerializers } from './app.ts'
 import { peopleRoutes } from './routes/members.ts'
 
 /**
@@ -17,7 +17,7 @@ export function buildAdminApp({ db, config }: { db: DB; config: Config }): Fasti
   if (!config.admin) throw new Error('The admin listener needs FINANCE_ADMIN_PORT and FINANCE_ADMIN_TOKEN_SHA256.')
   const expected = Buffer.from(config.admin.tokenSha256, 'hex')
   const app = Fastify({
-    logger: config.production ? { level: 'info', redact: ['req.headers.authorization'] } : false,
+    logger: config.production ? { level: 'info', redact: ['req.headers.authorization'], serializers: logSerializers } : false,
     bodyLimit: 16 * 1024,
     trustProxy: false,
   })
