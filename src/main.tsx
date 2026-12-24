@@ -3,6 +3,11 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import './app/pwa'
 import App from './App.tsx'
+import { reloadOnce } from './app/reload'
+
+// After an update, a page opened before it asks for screen files that no longer exist.
+// Reloading picks up the new version.
+window.addEventListener('vite:preloadError', () => reloadOnce())
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

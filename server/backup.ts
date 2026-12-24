@@ -23,30 +23,103 @@ export function verifyDatabaseFile(file: string): Record<string, number> {
   }
 }
 
+// Every column that points at another record, which must belong to the same person.
+const OWNED_REFERENCES = [
+  ['transactions', 'account_id', 'accounts'], ['transactions', 'category_id', 'categories'], ['transactions', 'recurring_rule_id', 'recurring_rules'],
+  ['budgets', 'category_id', 'categories'], ['recurring_rules', 'account_id', 'accounts'], ['recurring_rules', 'category_id', 'categories'],
+  ['transfers', 'from_account_id', 'accounts'], ['transfers', 'to_account_id', 'accounts'], ['goals', 'account_id', 'accounts'],
+  ['user_settings', 'last_account_id', 'accounts'],
+] as const
+
+/**
+ * Looks for broken references, records that point at another person's account, category
+ * or rule, and people without settings. Returns counts only, never anyone's data.
+ */
+export function ownershipProblems(db: DB): string[] {
+  const present = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map(row => String(row.name)))
+  const count = (sql: string) => Number((db.prepare(sql).get() as { count: number }).count)
+  const problems: string[] = []
+  const broken = db.prepare('PRAGMA foreign_key_check').all().length
+  if (broken) problems.push(`${broken} broken reference(s)`)
+  for (const [table, column, target] of OWNED_REFERENCES) {
+    if (!present.has(table) || !present.has(target)) continue
+    const found = count(`SELECT COUNT(*) AS count FROM ${table} r JOIN ${target} t ON t.id = r.${column} WHERE t.user_id <> r.user_id`)
+    if (found) problems.push(`${found} row(s) in ${table} whose ${column} belongs to another person`)
+  }
+  const withoutSettings = count('SELECT COUNT(*) AS count FROM users WHERE id NOT IN (SELECT user_id FROM user_settings)')
+  if (withoutSettings) problems.push(`${withoutSettings} person/people without settings`)
+  return problems
+}
+
+/** Integrity, row counts and ownership of a database file, without changing it. */
+export function checkDatabaseFile(file: string): { counts: Record<string, number>; problems: string[] } {
+  const counts = verifyDatabaseFile(file)
+  const db = new DatabaseSync(file, { readOnly: true })
+  try {
+    return { counts, problems: ownershipProblems(db) }
+  } finally {
+    db.close()
+  }
+}
+
+const SNAPSHOT = /^finance-(\d{4}-\d{2}-\d{2})T.+\.sqlite$/
+
+/**
+ * Which snapshots to keep: the newest `keep`, plus the last one of each of the newest
+ * `keep` days, so a day with many updates doesn't push out older days.
+ */
+export function snapshotsToKeep(names: string[], keep: number): Set<string> {
+  const newestFirst = names.filter(name => SNAPSHOT.test(name)).sort().reverse()
+  const lastOfDay = new Map<string, string>()
+  for (const name of newestFirst) {
+    const day = SNAPSHOT.exec(name)![1]
+    if (!lastOfDay.has(day)) lastOfDay.set(day, name)
+  }
+  return new Set([...newestFirst.slice(0, keep), ...[...lastOfDay.values()].slice(0, keep)])
+}
+
+const removeSnapshot = (file: string) => { for (const suffix of ['', '-wal', '-shm']) fs.rmSync(file + suffix, { force: true }) }
+
+/** One snapshot, checked. Null when its row counts differ from the live database's. */
+async function writeSnapshot(db: DB, directory: string, copy: typeof sqliteBackup): Promise<{ file: string; counts: Record<string, number>; problems: string[] } | null> {
+  const file = path.join(directory, `finance-${new Date().toISOString().replace(/[:.]/g, '-')}.sqlite`)
+  try {
+    await copy(db, file)
+    fs.chmodSync(file, 0o600)
+    // Make the snapshot one self-contained file: no -wal or -shm files beside it.
+    const snapshot = new DatabaseSync(file)
+    snapshot.exec('PRAGMA journal_mode = DELETE')
+    snapshot.close()
+    const { counts, problems } = checkDatabaseFile(file)
+    const expected = tableCounts(db)
+    if (TABLES.every(table => counts[table] === expected[table])) return { file, counts, problems }
+  } catch (error) {
+    removeSnapshot(file)
+    throw error
+  }
+  removeSnapshot(file)
+  return null
+}
+
+const BACKUP_ATTEMPTS = 5
+
 /**
  * Writes a consistent snapshot using SQLite's online backup API (safe while the
- * app is running), verifies it, and keeps the newest `keep` snapshots.
+ * app is running), verifies it, and prunes old ones (see `snapshotsToKeep`). If someone
+ * saves during the backup the counts differ, so it's taken again. `problems` lists what
+ * the ownership check found; the snapshot is kept either way.
  */
-export async function createBackup(db: DB, directory: string, keep = 30): Promise<{ file: string; counts: Record<string, number> }> {
+export async function createBackup(db: DB, directory: string, keep = 30, copy = sqliteBackup): Promise<{ file: string; counts: Record<string, number>; problems: string[] }> {
   fs.mkdirSync(directory, { recursive: true, mode: 0o700 })
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-')
-  const file = path.join(directory, `finance-${stamp}.sqlite`)
-  await sqliteBackup(db, file)
-  fs.chmodSync(file, 0o600)
-  // Make the snapshot one self-contained file: no -wal or -shm files beside it.
-  const snapshot = new DatabaseSync(file)
-  snapshot.exec('PRAGMA journal_mode = DELETE')
-  snapshot.close()
-  const counts = verifyDatabaseFile(file)
-  const expected = tableCounts(db)
-  for (const table of TABLES) {
-    if (counts[table] !== expected[table]) throw new Error(`Backup row count for ${table} is ${counts[table]}, expected ${expected[table]}.`)
+  for (let attempt = 1; attempt <= BACKUP_ATTEMPTS; attempt++) {
+    const result = await writeSnapshot(db, directory, copy)
+    if (!result) continue
+    const names = fs.readdirSync(directory).filter(name => SNAPSHOT.test(name))
+    const kept = snapshotsToKeep(names, keep)
+    for (const name of names) if (!kept.has(name)) removeSnapshot(path.join(directory, name))
+    return result
   }
-  const snapshots = fs.readdirSync(directory).filter(name => /^finance-.+\.sqlite$/.test(name)).sort()
-  for (const old of snapshots.slice(0, Math.max(0, snapshots.length - keep))) {
-    for (const suffix of ['', '-wal', '-shm']) fs.rmSync(path.join(directory, old + suffix), { force: true })
-  }
-  return { file, counts }
+  throw new Error(`The backup's row counts didn't match the database after ${BACKUP_ATTEMPTS} attempts.`)
 }
 
 /**

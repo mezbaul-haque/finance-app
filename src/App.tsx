@@ -7,6 +7,7 @@ import { StoreProvider, useStore } from './app/store'
 import Home from './screens/Home'
 import SignIn from './screens/SignIn'
 import { Button, Spinner } from './components/ui'
+import ErrorBoundary from './components/ErrorBoundary'
 
 // Everything except quick entry loads on demand, so the first screen stays small.
 const Activity = lazy(() => import('./screens/Activity'))
@@ -154,7 +155,7 @@ export default function App() {
   return (
     <LanguageProvider>
       <StoreProvider>
-        <Screens />
+        <ErrorBoundary><Screens /></ErrorBoundary>
       </StoreProvider>
     </LanguageProvider>
   )

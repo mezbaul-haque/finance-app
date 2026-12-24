@@ -8,7 +8,7 @@ import { loadConfig } from './config.ts'
 import { all, get, openDatabase, run, transaction } from './db.ts'
 import { createUser, setPassword } from './auth.ts'
 import { invite, resetLink } from './people.ts'
-import { createBackup, restoreBackup, verifyDatabaseFile } from './backup.ts'
+import { checkDatabaseFile, createBackup, restoreBackup, verifyDatabaseFile } from './backup.ts'
 import { runJobs } from './jobs.ts'
 import { createPushSender } from './push.ts'
 import { addDays, addMonths, monthOf, todayIn } from '../src/lib/dates.ts'
@@ -19,6 +19,7 @@ const usage = `Usage: npm run finance -- <command> [options]
   set-password --email <email>                   Change a password and sign out every session
   backup [--dir <directory>]                     Write and verify a snapshot (default: FINANCE_BACKUP_DIR)
   verify <file>                                  Check a backup's integrity and print its row counts
+  check [file]                                   Check integrity and that every record belongs to one person (default: the live database)
   restore <file>                                 Replace the database with a backup (stop the service first)
   jobs                                           Queue and deliver due reminders once
   vapid-keys                                     Generate Web Push keys for the environment file
@@ -76,9 +77,20 @@ switch (command) {
     const directory = values.dir ?? process.env.FINANCE_BACKUP_DIR
     if (!directory) throw new Error('Pass --dir or set FINANCE_BACKUP_DIR.')
     const db = openDatabase(config.dbPath)
-    const { file, counts } = await createBackup(db, directory)
+    const { file, counts, problems } = await createBackup(db, directory)
     console.log(`Backup written and verified: ${file}`)
     console.log(counts)
+    // The backup itself is good, so this is a warning: failing here would also block updates.
+    if (problems.length) console.error(`Warning: ${problems.join('; ')}. Run \`check\`.`)
+    break
+  }
+  case 'check': {
+    const { counts, problems } = checkDatabaseFile(argument ?? config.dbPath)
+    console.log(counts)
+    if (problems.length) {
+      console.error(`Problems found:\n- ${problems.join('\n- ')}`)
+      process.exitCode = 1
+    } else console.log('Integrity ok, and every record belongs to one person.')
     break
   }
   case 'verify': {

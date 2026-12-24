@@ -81,6 +81,10 @@ sudo -u finance bash -c 'rm -f /var/lib/finance/restore-drill.sqlite*'
 
 The row counts printed by the backup and by the restore must match.
 
+Backups run nightly and before each update. The folder keeps the newest 30, plus the last one of each of the newest 30 days. A removed member's records stay in older backups until those are pruned, and restoring an older backup brings them back.
+
+`finance-cli check` reads the live database without changing it, or a backup if you name one. It checks integrity and that no record points at another person's account, category or rule, and prints counts only. For another copy: `sudo /opt/finance/app/deploy/finance-cli --copy <name> check`.
+
 To restore for real: `sudo systemctl stop finance`, run `finance-cli restore <file>`, then `sudo systemctl start finance`. The replaced file is kept as `finance.sqlite.pre-restore-<time>`.
 
 ## 6. Start the services

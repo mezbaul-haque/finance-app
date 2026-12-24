@@ -11,10 +11,11 @@ const migrationsDir = path.join(import.meta.dirname, 'migrations')
 export function openDatabase(file: string): DB {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true })
   const db = new DatabaseSync(file)
+  db.exec('PRAGMA busy_timeout = 5000')
   db.exec('PRAGMA journal_mode = WAL')
   db.exec('PRAGMA foreign_keys = ON')
-  db.exec('PRAGMA busy_timeout = 5000')
-  db.exec('PRAGMA synchronous = NORMAL')
+  // FULL: once the app says "saved", a power cut can't undo it. NORMAL could lose the last saves.
+  db.exec('PRAGMA synchronous = FULL')
   migrate(db)
   return db
 }
@@ -25,17 +26,19 @@ export function migrate(db: DB): string[] {
     version TEXT PRIMARY KEY,
     applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
   )`)
-  const applied = new Set(db.prepare('SELECT version FROM schema_migrations').all().map(row => String(row.version)))
+  const isApplied = db.prepare('SELECT 1 FROM schema_migrations WHERE version = ?')
   const files = fs.readdirSync(migrationsDir).filter(file => /^\d{4}_.+\.sql$/.test(file)).sort()
   const newlyApplied: string[] = []
   for (const file of files) {
-    if (applied.has(file)) continue
+    if (isApplied.get(file)) continue
     const sql = fs.readFileSync(path.join(migrationsDir, file), 'utf8')
     transaction(db, () => {
+      // Checked again under the write lock: the reminders job may have applied it meanwhile.
+      if (isApplied.get(file)) return
       db.exec(sql)
       db.prepare('INSERT INTO schema_migrations (version) VALUES (?)').run(file)
+      newlyApplied.push(file)
     })
-    newlyApplied.push(file)
   }
   return newlyApplied
 }

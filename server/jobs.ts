@@ -212,6 +212,8 @@ export async function runJobs(db: DB, push: PushSender, now: Date = new Date()) 
   }
   const delivery = await deliverPending(db, push, now)
   pruneSessions(db)
+  // Finished links hold an email and a name; keep them only for a month after they expire.
+  run(db, 'DELETE FROM user_links WHERE expires_at < ?', new Date(now.getTime() - 30 * 86_400_000).toISOString())
   run(db, "DELETE FROM notifications WHERE status IN ('sent', 'expired', 'cancelled', 'failed') AND created_at < ?", new Date(now.getTime() - 180 * 86_400_000).toISOString())
   return { queued, ...delivery, errors: delivery.errors + scheduleErrors }
 }
