@@ -45,7 +45,7 @@ export default function SignIn() {
           {error && <Notice kind="error">{t(error)}</Notice>}
           <Button type="submit" variant="primary" size="lg" disabled={busy}>{busy ? t('Signing in…') : t('Sign in')}</Button>
         </form>
-        <p className="mt-6 text-sm text-white/60">{t('This is a private app with one owner account. There is no public sign-up.')}</p>
+        <p className="mt-6 text-sm text-white/60">{t('This is a private app. Accounts are by invitation only.')}</p>
       </div>
     </main>
   )

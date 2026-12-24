@@ -11,10 +11,11 @@ export default defineConfig({
     { name: 'phone', use: { ...devices['Pixel 7'] } },
     { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 860 } } },
   ],
-  webServer: {
-    command: 'node scripts/e2e-server.ts',
-    url: 'http://127.0.0.1:8788/api/health',
-    reuseExistingServer: false,
-    timeout: 30_000,
-  },
+  webServer: [
+    // The main test copy: a single owner, with members and remote admin off.
+    { command: 'node scripts/e2e-server.ts', url: 'http://127.0.0.1:8788/api/health', reuseExistingServer: false, timeout: 30_000 },
+    // e2e/members.spec.ts: a copy with members, and a copy that manages it.
+    { command: 'node scripts/e2e-members-server.ts porichoy', url: 'http://127.0.0.1:18789/api/health', reuseExistingServer: false, timeout: 30_000 },
+    { command: 'node scripts/e2e-members-server.ts manager', url: 'http://127.0.0.1:18790/api/health', reuseExistingServer: false, timeout: 30_000 },
+  ],
 })

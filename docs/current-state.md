@@ -1,6 +1,6 @@
 # Current state
 
-Last updated: 2026-12-06
+Last updated: 2026-12-24
 
 ## Status
 
@@ -34,7 +34,7 @@ The SQLite rebuild is merged into `main` through three stacked pull requests (#1
 ## Next agreed steps
 
 1. Review the Bangla translations of the tips, and add Bangladeshi sources (Bangladesh Bank's financial literacy material couldn't be read as text yet).
-2. Set up Nawsad's copy at `finance.nawsad.bd` (see "Additional copies" in `docs/deployment.md`).
+2. Set up the porichoy copy at `finance.porichoy.tech` with members, managed from `finance.mezbaul.bd` (rollout steps in the members plan; then add "A copy with members" to `docs/deployment.md`).
 3. Choose the AI provider and approve the summary fields before wiring `/api/purchases/explain`.
 4. Optional later: offline expense writes (queued drafts that reuse their request id).
 
@@ -59,6 +59,9 @@ The SQLite rebuild is merged into `main` through three stacked pull requests (#1
 - **2026-12-06** — Set up Nawsad's copy at `finance.nawsad.bd` (port 8790) with its own tunnel from his Cloudflare account, and documented that procedure in `docs/deployment.md`.
 - **2026-12-07** — Home’s Recent expense and income rows show when each entry was added or last updated in the device’s local time, separately from the transaction date. The edit dialog also shows the last saved edit when there is one.
 - **2026-12-23** — The credit card browser check sets the payment due day to tomorrow instead of the 20th. It had failed from the 21st to the end of every month.
+- **2026-12-23** — Agreed plan for a third copy at `finance.porichoy.tech` with invited members in one shared database, managed from `finance.mezbaul.bd` and from porichoy's own owner account. The other two copies stay single-owner. First step: a cross-user isolation review. Every query and every referenced account or category is checked against the signed-in user; `tests/isolation.test.ts` covers reads, edits and deletes by id, lists and exports, writes that point at another user's ids, reminder delivery, and that deleting a user removes all their rows. Signing out now also unsubscribes that device from notifications, so a shared device stops getting the previous person's reminders.
+- **2026-12-23** — Members on the server (migration `0006_members.sql`, off unless `FINANCE_MEMBERS=on`): roles, one-time invitation and reset links stored as hashes, `/api/links/*` for joining, `/api/admin/*` for the owner, `/api/account/password` (every copy) and `/api/account/delete` (members), a private admin listener (`server/admin.ts`) and a proxy (`/api/remote-admin/*`) so another copy's owner can manage the members, an `admin_actions` log, and the CLI commands `invite`, `reset-link` and `admin-token`. `create-owner` now refuses only when an owner exists. The screens come in the next pull request.
+- **2026-12-24** — Member screens: `/join` (set up an account, or choose a new password, from a one-time link; the token is moved out of the address bar straight away), a People panel in Settings (invite with a copy/share link shown once, pending links with Revoke, people with Reset link and Remove, both behind your password), and a Your account card (change password; members can delete their account). The same People panel serves porichoy's own owner (`/api/admin`) and a managing copy (`/api/remote-admin`). The sign-in footer now says accounts are by invitation only. Browser tests run two extra copies (`scripts/e2e-members-server.ts`, ports 18789, 18790 and the admin port 18798). The new text adds about 3 kB gzipped to the main bundle through the Bangla dictionary; the screens themselves load on demand.
 
 ## Known constraints
 

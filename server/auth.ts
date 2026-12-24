@@ -32,15 +32,27 @@ export async function verifyPassword(password: string, stored: string): Promise<
 let dummyHash: Promise<string> | null = null
 export const getDummyHash = () => (dummyHash ??= hashPassword(randomUUID()))
 
-/** Creates a user with default categories, a Cash account and settings. Used only by the local CLI and tests. */
-export async function createUser(db: DB, input: { email: string; password: string; displayName?: string | null }): Promise<string> {
-  const email = input.email.trim().toLowerCase()
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Enter a valid email address.')
-  if (input.password.length < MIN_PASSWORD_LENGTH) throw new Error(`Use a password of at least ${MIN_PASSWORD_LENGTH} characters.`)
-  const passwordHash = await hashPassword(input.password)
+export type Role = 'owner' | 'member'
+
+export function normalizeEmail(email: string): string {
+  const normalized = email.trim().toLowerCase()
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized) || normalized.length > 254) throw new Error('Enter a valid email address.')
+  return normalized
+}
+
+export function checkPasswordLength(password: string) {
+  if (password.length < MIN_PASSWORD_LENGTH) throw new Error(`Use a password of at least ${MIN_PASSWORD_LENGTH} characters.`)
+}
+
+/**
+ * Inserts a user with default categories, a Cash account and settings, from an
+ * already hashed password. Synchronous, so it can share a transaction with other writes.
+ */
+export function insertUser(db: DB, input: { email: string; passwordHash: string; displayName?: string | null; role?: Role }): string {
+  const email = normalizeEmail(input.email)
   const userId = randomUUID()
   transaction(db, () => {
-    run(db, 'INSERT INTO users (id, email, display_name, password_hash) VALUES (?, ?, ?, ?)', userId, email, input.displayName?.trim() || null, passwordHash)
+    run(db, 'INSERT INTO users (id, email, display_name, password_hash, role) VALUES (?, ?, ?, ?, ?)', userId, email, input.displayName?.trim() || null, input.passwordHash, input.role ?? 'owner')
     const cashId = randomUUID()
     run(db, "INSERT INTO accounts (id, user_id, name, kind) VALUES (?, ?, 'Cash', 'cash')", cashId, userId)
     run(db, 'INSERT INTO user_settings (user_id, last_account_id) VALUES (?, ?)', userId, cashId)
@@ -51,16 +63,27 @@ export async function createUser(db: DB, input: { email: string; password: strin
   return userId
 }
 
+/** Creates a user (an owner unless a role is given). Used by the CLI and tests. */
+export async function createUser(db: DB, input: { email: string; password: string; displayName?: string | null; role?: Role }): Promise<string> {
+  normalizeEmail(input.email)
+  checkPasswordLength(input.password)
+  return insertUser(db, { ...input, passwordHash: await hashPassword(input.password) })
+}
+
+/** Replaces a password hash and signs out every session of that user. */
+export function setPasswordHash(db: DB, userId: string, passwordHash: string) {
+  transaction(db, () => {
+    run(db, "UPDATE users SET password_hash = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?", passwordHash, userId)
+    run(db, 'DELETE FROM sessions WHERE user_id = ?', userId)
+  })
+}
+
 export async function setPassword(db: DB, email: string, password: string): Promise<void> {
-  if (password.length < MIN_PASSWORD_LENGTH) throw new Error(`Use a password of at least ${MIN_PASSWORD_LENGTH} characters.`)
+  checkPasswordLength(password)
   const user = get<{ id: string }>(db, 'SELECT id FROM users WHERE email = ?', email.trim().toLowerCase())
   if (!user) throw new Error('No user has that email address.')
-  const hash = await hashPassword(password)
-  transaction(db, () => {
-    run(db, "UPDATE users SET password_hash = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?", hash, user.id)
-    // A password change signs out every existing session.
-    run(db, 'DELETE FROM sessions WHERE user_id = ?', user.id)
-  })
+  // A password change signs out every existing session.
+  setPasswordHash(db, user.id, await hashPassword(password))
 }
 
 export const hashToken = (token: string) => createHash('sha256').update(token).digest('hex')
@@ -75,15 +98,15 @@ export function createSession(db: DB, userId: string, userAgent: string | undefi
   return token
 }
 
-export type SessionUser = { id: string; email: string; displayName: string | null }
+export type SessionUser = { id: string; email: string; displayName: string | null; role: Role }
 export type SessionRead = { user: SessionUser; refreshed: boolean }
 
 /** Returns the session's user, extending an idle session at most once an hour. */
 export function readSession(db: DB, token: string | undefined): SessionRead | null {
   if (!token || token.length > 100) return null
   const tokenHash = hashToken(token)
-  const row = get<{ user_id: string; created_at: string; last_seen_at: string; expires_at: string; email: string; display_name: string | null }>(db,
-    `SELECT s.user_id, s.created_at, s.last_seen_at, s.expires_at, u.email, u.display_name
+  const row = get<{ user_id: string; created_at: string; last_seen_at: string; expires_at: string; email: string; display_name: string | null; role: Role }>(db,
+    `SELECT s.user_id, s.created_at, s.last_seen_at, s.expires_at, u.email, u.display_name, u.role
      FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`, tokenHash)
   if (!row) return null
   const now = Date.now()
@@ -95,11 +118,41 @@ export function readSession(db: DB, token: string | undefined): SessionRead | nu
   if (refreshed) {
     run(db, 'UPDATE sessions SET last_seen_at = ?, expires_at = ? WHERE token_hash = ?', new Date(now).toISOString(), addDaysIso(SESSION_IDLE_DAYS, now), tokenHash)
   }
-  return { user: { id: row.user_id, email: row.email, displayName: row.display_name }, refreshed }
+  return { user: { id: row.user_id, email: row.email, displayName: row.display_name, role: row.role }, refreshed }
 }
 
 export function deleteSession(db: DB, token: string | undefined) {
   if (token) run(db, 'DELETE FROM sessions WHERE token_hash = ?', hashToken(token))
+}
+
+// ---- One-time links (invitations and password resets) ---------------------------
+
+export type LinkPurpose = 'invite' | 'reset'
+export const LINK_DAYS: Record<LinkPurpose, number> = { invite: 7, reset: 1 }
+export type Link = { id: string; purpose: LinkPurpose; email: string; displayName: string | null; userId: string | null; expiresAt: string }
+
+/** Creates a link and returns its token once. Only the token's hash is stored. */
+export function createLink(db: DB, input: { purpose: LinkPurpose; email: string; displayName?: string | null; userId?: string | null }): Link & { token: string } {
+  const token = randomBytes(32).toString('base64url')
+  const id = randomUUID()
+  const expiresAt = addDaysIso(LINK_DAYS[input.purpose])
+  run(db, 'INSERT INTO user_links (id, token_hash, purpose, email, display_name, user_id, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    id, hashToken(token), input.purpose, normalizeEmail(input.email), input.displayName?.trim() || null, input.userId ?? null, expiresAt)
+  return { id, token, purpose: input.purpose, email: normalizeEmail(input.email), displayName: input.displayName?.trim() || null, userId: input.userId ?? null, expiresAt }
+}
+
+/** The link a token opens, if it is unused, not revoked and not expired. */
+export function inspectLink(db: DB, token: string): Link | null {
+  if (!token || token.length > 100) return null
+  const row = get<{ id: string; purpose: LinkPurpose; email: string; display_name: string | null; user_id: string | null; expires_at: string }>(db,
+    `SELECT id, purpose, email, display_name, user_id, expires_at FROM user_links
+     WHERE token_hash = ? AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ?`, hashToken(token), new Date().toISOString())
+  return row ? { id: row.id, purpose: row.purpose, email: row.email, displayName: row.display_name, userId: row.user_id, expiresAt: row.expires_at } : null
+}
+
+/** Marks a link used. Returns false if it was used, revoked or expired in the meantime, so a link works once. */
+export function consumeLink(db: DB, id: string): boolean {
+  return run(db, 'UPDATE user_links SET used_at = ? WHERE id = ? AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ?', new Date().toISOString(), id, new Date().toISOString()).changes === 1
 }
 
 export function pruneSessions(db: DB) {
