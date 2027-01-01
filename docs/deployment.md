@@ -303,7 +303,7 @@ A half-done setup refuses to start, for example an admin port without the hash, 
 
 - **In the app:** Settings → People. Invitation links last 7 days and reset links 24 hours. Each works once and is shown once; you send it yourself. Finance sends no email.
 - **Over SSH**, if both apps are down: `sudo /opt/finance/app/deploy/finance-cli --copy porichoy invite --email <email>` or `… reset-link --email <email>`. Each prints a link.
-- **Trust:** anyone who can sign in as the owner of `finance.mezbaul.bd`, or read `/etc/finance/finance.env`, can invite, reset and remove porichoy's people. They can't read members' records through it: the admin port exposes only names, emails, dates and links. As with every copy, whoever has `sudo` here can read the database itself, and the join page says so.
+- **Trust:** anyone who can sign in as the owner of `finance.mezbaul.bd`, or read `/etc/finance/finance.env`, can invite, reset and remove porichoy's people. They can also read and send the hidden chat's messages (see `docs/product.md`). They can't read members' financial records through it: the admin port exposes only names, emails, dates, links and those messages. As with every copy, whoever has `sudo` here can read the database itself, and the join page says so.
 
 ### Rotating the admin key
 

@@ -175,3 +175,12 @@ export type PushStatus = { publicKey: string | null; subscriptions: number }
 export type PushDevice = { subscribed: boolean }
 
 export type ApiError = { error: string; message: string }
+
+// ---- Chat (a managed copy's members and the managing copy's owner) ---------------
+
+export type ChatMessage = { id: number; mine: boolean; body: string; createdAt: string }
+/** One per member; its id is the member's user id. `name` is null for the member, who has only one. */
+export type ChatThread = { id: string; name: string | null; lastMessage: ChatMessage | null }
+export type ChatThreads = { side: 'member' | 'manager'; threads: ChatThread[] }
+/** The newest messages, oldest first. */
+export type ChatPage = { messages: ChatMessage[]; hasEarlier: boolean }

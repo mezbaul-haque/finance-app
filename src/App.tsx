@@ -1,13 +1,14 @@
 import { LanguageButton, LanguageProvider, useI18n } from './app/i18n'
-import { lazy, Suspense } from 'react'
-import type { ReactNode } from 'react'
-import { usePath } from './app/router'
+import { lazy, Suspense, useRef } from 'react'
+import type { MouseEvent, ReactNode } from 'react'
+import { navigate, usePath } from './app/router'
 import { Link } from './app/Link'
 import { StoreProvider, useStore } from './app/store'
 import Home from './screens/Home'
 import SignIn from './screens/SignIn'
 import { Button, Spinner } from './components/ui'
 import ErrorBoundary from './components/ErrorBoundary'
+import NotFound from './components/NotFound'
 
 // Everything except quick entry loads on demand, so the first screen stays small.
 const Activity = lazy(() => import('./screens/Activity'))
@@ -15,6 +16,8 @@ const Insights = lazy(() => import('./screens/Insights'))
 const Plan = lazy(() => import('./screens/Plan'))
 const Decide = lazy(() => import('./screens/Decide'))
 const Settings = lazy(() => import('./screens/Settings'))
+// Opened by five taps on the logo; nothing links to it.
+const Chat = lazy(() => import('./screens/Chat'))
 // Opened from an invitation or reset link, signed in or not.
 const Join = lazy(() => import('./screens/Join'))
 
@@ -97,9 +100,21 @@ function Shell({ children, badge }: { children: ReactNode; badge: number }) {
   )
 }
 
+const CHAT_TAPS = 5
+const CHAT_TAPS_MS = 3000
+
 function Brand() {
+  const taps = useRef<number[]>([])
+  function countTap(event: MouseEvent) {
+    const now = Date.now()
+    taps.current = [...taps.current.filter(at => now - at < CHAT_TAPS_MS), now]
+    if (taps.current.length < CHAT_TAPS) return
+    taps.current = []
+    event.preventDefault()
+    navigate('/chat')
+  }
   return (
-    <Link to="/" className="inline-flex items-center gap-2 text-xl font-bold tracking-tight text-ink">
+    <Link to="/" onClick={countTap} className="touch-manipulation inline-flex items-center gap-2 text-xl font-bold tracking-tight text-ink">
       <span className="grid size-8 place-items-center rounded-full bg-accent font-serif text-2xl text-forest italic" aria-hidden="true">ƒ</span>
       finance
     </Link>
@@ -136,16 +151,12 @@ function Screens() {
     '/plan': <Plan />,
     '/decide': <Decide />,
     '/settings': <Settings />,
+    '/chat': <Chat />,
   }
   return (
     <Shell badge={data.dueReviewCount}>
       <Suspense fallback={<Spinner />}>
-        {screens[path] ?? (
-          <div className="py-16 text-center">
-            <h1 className="font-serif text-3xl">{t('Page not found')}</h1>
-            <p className="mt-3"><Link to="/" className="font-semibold text-brand underline">{t('Go to quick entry')}</Link></p>
-          </div>
-        )}
+        {screens[path] ?? <NotFound />}
       </Suspense>
     </Shell>
   )

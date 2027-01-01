@@ -1,6 +1,6 @@
 # Current state
 
-Last updated: 2026-12-24
+Last updated: 2027-01-01
 
 ## Status
 
@@ -79,6 +79,7 @@ A check of security, cookies, caches and the database before more people join po
 - **2026-12-23** — Members on the server (migration `0006_members.sql`, off unless `FINANCE_MEMBERS=on`): roles, one-time invitation and reset links stored as hashes, `/api/links/*` for joining, `/api/admin/*` for the owner, `/api/account/password` (every copy) and `/api/account/delete` (members), a private admin listener (`server/admin.ts`) and a proxy (`/api/remote-admin/*`) so another copy's owner can manage the members, an `admin_actions` log, and the CLI commands `invite`, `reset-link` and `admin-token`. `create-owner` now refuses only when an owner exists. The screens come in the next pull request.
 - **2026-12-24** — Member screens: `/join` (set up an account, or choose a new password, from a one-time link; the token is moved out of the address bar straight away), a People panel in Settings (invite with a copy/share link shown once, pending links with Revoke, people with Reset link and Remove, both behind your password), and a Your account card (change password; members can delete their account). The same People panel serves porichoy's own owner (`/api/admin`) and a managing copy (`/api/remote-admin`). The sign-in footer now says accounts are by invitation only. Browser tests run two extra copies (`scripts/e2e-members-server.ts`, ports 18789, 18790 and the admin port 18798). The new text adds about 3 kB gzipped to the main bundle through the Bangla dictionary; the screens themselves load on demand.
 - **2026-12-24** — Merged #16, #18 and #19 and deployed them to both copies; the update backed up both databases first and applied migration `0006`. Set up `finance.porichoy.tech` with `deploy/setup-porichoy.sh`: user `finance-porichoy`, port 8791, private admin port 8792, members on, managed from `finance.mezbaul.bd`. The backup and restore drill matched. It shares the existing tunnel (same Cloudflare account), and a proxied CNAME was added in the `porichoy.tech` zone. The public health check, the admin port's 401 without the key, and its loopback-only binding were all checked.
+- **2027-01-01** — Added the hidden chat between mezbaul's owner and porichoy's members (migration `0007_chat.sql`, `server/routes/chat.ts`, `src/screens/Chat.tsx`). Messages are stored in porichoy's database. Mezbaul reaches them through the existing private admin listener, so there are no new settings. An open chat refreshes every 5 seconds.
 
 ## Known constraints
 
