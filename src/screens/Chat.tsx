@@ -36,7 +36,7 @@ function useRefresh(load: () => Promise<void>) {
 
 /**
  * Messages between a managed copy's members and the managing copy's owner. Nothing in
- * the app links here: five taps on the logo open it (see Brand in App.tsx). An account
+ * the app links here: ten taps on the logo open it, at no address of its own (see Brand in App.tsx). An account
  * without chat sees the ordinary "Page not found".
  */
 export default function Chat() {

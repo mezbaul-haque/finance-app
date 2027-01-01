@@ -20,7 +20,7 @@ async function tapLogo(page: Page, times: number) {
 const expectNoSidewaysScroll = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
 
-test('five taps on the logo open a chat between the two copies', async ({ browser }) => {
+test('ten taps on the logo open a chat between the two copies', async ({ browser }) => {
   const owner = await pageFor(browser, MANAGER)
   await owner.goto('/')
   await owner.getByLabel('Email').fill('owner@manager.test')
@@ -41,11 +41,14 @@ test('five taps on the logo open a chat between the two copies', async ({ browse
   await member.goto('/')
   await expect(member.getByLabel('Amount in taka')).toBeVisible()
 
-  await tapLogo(owner, 4)
+  const entries = await owner.evaluate(() => history.length)
+  await tapLogo(owner, 9)
+  await expect(owner.getByLabel('Amount in taka')).toBeVisible()
+  await owner.waitForTimeout(5100)
+  await tapLogo(owner, 10)
+  await expect(owner.getByRole('heading', { name: 'Messages' })).toBeVisible()
   await expect(owner).toHaveURL(`${MANAGER}/`)
-  await owner.waitForTimeout(3100)
-  await tapLogo(owner, 5)
-  await expect(owner).toHaveURL(`${MANAGER}/chat`)
+  expect(await owner.evaluate(() => history.length), 'nothing added to the browser history').toBe(entries)
   await expectNoSeriousA11yIssues(owner)
   await owner.getByRole('button', { name }).click()
   await owner.getByLabel('Message', { exact: true }).fill('Did you pay it?')
@@ -54,7 +57,7 @@ test('five taps on the logo open a chat between the two copies', async ({ browse
 
   // From another screen: the first tap also goes home.
   await member.goto('/plan')
-  await tapLogo(member, 5)
+  await tapLogo(member, 10)
   await expect(member.getByRole('log').getByText('Did you pay it?')).toBeVisible()
   await member.getByLabel('Message', { exact: true }).fill(`Yes ${'x'.repeat(200)}`)
   await member.getByLabel('Message', { exact: true }).press('Enter')
@@ -67,11 +70,19 @@ test('five taps on the logo open a chat between the two copies', async ({ browse
   await owner.getByRole('button', { name: 'Delete for both' }).click()
   await expect(owner.getByText('Did you pay it?')).toHaveCount(0)
   await expect(member.getByText('Did you pay it?')).toHaveCount(0, { timeout: 10_000 })
+
+  // The Add tab has the address chat was opened over; it still closes chat. So does a reload.
+  await owner.getByRole('link', { name: 'Add', exact: true }).filter({ visible: true }).click()
+  await expect(owner.getByLabel('Amount in taka')).toBeVisible()
+  await member.reload()
+  await expect(member.getByLabel('Amount in taka')).toBeVisible()
+  await member.goto('/chat')
+  await expect(member.getByRole('heading', { name: 'Page not found' })).toBeVisible()
   for (const page of [owner, member]) await page.context().close()
 })
 
 test('a copy without chat shows "Page not found"', async ({ page }) => {
   await signIn(page)
-  await tapLogo(page, 5)
+  await tapLogo(page, 10)
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible()
 })

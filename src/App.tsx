@@ -1,7 +1,7 @@
 import { LanguageButton, LanguageProvider, useI18n } from './app/i18n'
-import { lazy, Suspense, useRef } from 'react'
+import { lazy, Suspense, useEffect, useRef } from 'react'
 import type { MouseEvent, ReactNode } from 'react'
-import { navigate, usePath } from './app/router'
+import { closeChat, openChat, useChatOpen, usePath } from './app/router'
 import { Link } from './app/Link'
 import { StoreProvider, useStore } from './app/store'
 import Home from './screens/Home'
@@ -16,7 +16,7 @@ const Insights = lazy(() => import('./screens/Insights'))
 const Plan = lazy(() => import('./screens/Plan'))
 const Decide = lazy(() => import('./screens/Decide'))
 const Settings = lazy(() => import('./screens/Settings'))
-// Opened by five taps on the logo; nothing links to it.
+// Opened by ten taps on the logo; nothing links to it, and it has no address.
 const Chat = lazy(() => import('./screens/Chat'))
 // Opened from an invitation or reset link, signed in or not.
 const Join = lazy(() => import('./screens/Join'))
@@ -52,7 +52,9 @@ function Icon({ path }: { path: string }) {
 function Shell({ children, badge }: { children: ReactNode; badge: number }) {
   const { t, number } = useI18n()
   const tabLabel = useTabLabel()
-  const path = usePath()
+  const address = usePath()
+  // No tab is the current one while chat is open.
+  const path = useChatOpen() ? '' : address
   return (
     <div className="min-h-svh lg:grid lg:grid-cols-[220px_minmax(0,1fr)]">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-lg focus:bg-card focus:p-2">{t('Skip to content')}</a>
@@ -100,8 +102,8 @@ function Shell({ children, badge }: { children: ReactNode; badge: number }) {
   )
 }
 
-const CHAT_TAPS = 5
-const CHAT_TAPS_MS = 3000
+const CHAT_TAPS = 10
+const CHAT_TAPS_MS = 5000
 
 function Brand() {
   const taps = useRef<number[]>([])
@@ -111,7 +113,7 @@ function Brand() {
     if (taps.current.length < CHAT_TAPS) return
     taps.current = []
     event.preventDefault()
-    navigate('/chat')
+    openChat()
   }
   return (
     <Link to="/" onClick={countTap} className="touch-manipulation inline-flex items-center gap-2 text-xl font-bold tracking-tight text-ink">
@@ -125,6 +127,9 @@ function Screens() {
   const { t } = useI18n()
   const { state, reload } = useStore()
   const path = usePath()
+  const chatOpen = useChatOpen()
+  // Whoever signs in next on this device starts on an ordinary screen.
+  useEffect(() => { if (state.status === 'signed-out') closeChat() }, [state.status])
 
   if (path === '/join') return <Suspense fallback={<Spinner />}><Join /></Suspense>
   if (state.status === 'signed-out') return <SignIn />
@@ -141,6 +146,7 @@ function Screens() {
   }
 
   const data = state.status === 'ready' ? state.data : null
+  if (chatOpen && data) return <Shell badge={data.dueReviewCount}><Suspense fallback={<Spinner />}><Chat /></Suspense></Shell>
   // Quick entry renders immediately, before data arrives, so the amount field is usable at once.
   if (path === '/' || !data) {
     return <Shell badge={data?.dueReviewCount ?? 0}>{path === '/' ? <Home data={data} /> : <Spinner />}</Shell>
@@ -151,7 +157,6 @@ function Screens() {
     '/plan': <Plan />,
     '/decide': <Decide />,
     '/settings': <Settings />,
-    '/chat': <Chat />,
   }
   return (
     <Shell badge={data.dueReviewCount}>
