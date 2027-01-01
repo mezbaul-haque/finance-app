@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type { AppContext } from '../app.ts'
 import { HttpError } from '../app.ts'
 import * as s from '../schemas.ts'
+import { chatNotFound, chatSchemas } from './chat.ts'
 import { confirmPassword, ownerOnly } from './members.ts'
 
 type Req<Body = unknown, Params = unknown> = FastifyRequest<{ Body: Body; Params: Params }>
@@ -12,7 +13,8 @@ const REMOTE_TIMEOUT_MS = 5000
  * This copy's owner manages another copy's members (FINANCE_REMOTE_ADMIN_URL/TOKEN).
  * The browser only ever talks to this server. This server calls the other copy's
  * private admin listener with the shared key, after checking this owner's password
- * for resets and removals. The paths match `peopleRoutes` in members.ts.
+ * for resets and removals. The paths match `peopleRoutes` in members.ts
+ * and `chatRoutes` in chat.ts.
  */
 export async function remoteAdminRoutes(app: FastifyInstance, { db, config, fetch: fetchImpl = fetch }: AppContext) {
   const remote = config.remoteAdmin
@@ -63,4 +65,21 @@ export async function remoteAdminRoutes(app: FastifyInstance, { db, config, fetc
       })
     }
   }, { prefix: '/api/remote-admin' })
+
+  app.register(async scoped => {
+    scoped.addHook('preHandler', async request => {
+      if (request.user.role !== 'owner') throw chatNotFound()
+    })
+
+    scoped.get('/threads', async (_request, reply) => forward(reply, 'GET', '/chat/threads'))
+
+    scoped.get('/threads/:id/messages', { schema: chatSchemas.page }, async (request: FastifyRequest<{ Params: { id: string }; Querystring: { limit: number } }>, reply) =>
+      forward(reply, 'GET', `/chat/threads/${request.params.id}/messages?limit=${request.query.limit}`))
+
+    scoped.post('/threads/:id/messages', { schema: chatSchemas.send }, async (request: Req<unknown, { id: string }>, reply) =>
+      forward(reply, 'POST', `/chat/threads/${request.params.id}/messages`, request.body))
+
+    scoped.delete('/threads/:id/messages/:messageId', { schema: chatSchemas.remove }, async (request: Req<unknown, { id: string; messageId: number }>, reply) =>
+      forward(reply, 'DELETE', `/chat/threads/${request.params.id}/messages/${request.params.messageId}`))
+  }, { prefix: '/api/chat' })
 }

@@ -1,11 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { all, get, openDatabase, run } from '../server/db.ts'
-import { buildAdminApp } from '../server/admin.ts'
 import { loadConfig } from '../server/config.ts'
 import type { Bootstrap, CreatedLink, LinkInfo, PeopleList } from '../src/lib/api-types.ts'
-import { client, ORIGIN, PASSWORD, setup, signIn } from './helpers.ts'
+import { client, ORIGIN, PASSWORD, setup, signIn, twoCopies } from './helpers.ts'
 
 // Copies with members: invitations, resets, removal, a member's own account, and
 // managing one copy's members from another copy's owner account.
@@ -208,31 +207,6 @@ test('half-configured admin settings refuse to start', () => {
 })
 
 // ---- One copy manages another's members ------------------------------------------
-
-/**
- * A "porichoy" copy with members and its private admin listener, and a "mezbaul" copy
- * whose owner manages porichoy through it. `fetch` is wired to the listener in memory.
- */
-async function twoCopies(options: { mezbaulToken?: string; unreachable?: boolean } = {}) {
-  const token = randomBytes(32).toString('base64url')
-  const porichoy = await setup({ config: { membersEnabled: true, admin: { port: 18792, tokenSha256: createHash('sha256').update(token).digest('hex') } } })
-  const adminApp = buildAdminApp({ db: porichoy.db, config: porichoy.config })
-  const fetchToAdmin = (async (input: string | URL | Request, init?: RequestInit) => {
-    if (options.unreachable) throw new TypeError('fetch failed')
-    const url = new URL(String(input))
-    const response = await adminApp.inject({
-      method: (init?.method ?? 'GET') as 'GET', url: url.pathname, headers: init?.headers as Record<string, string>,
-      ...(init?.body ? { payload: String(init.body) } : {}),
-    })
-    return new Response(response.body, { status: response.statusCode, headers: { 'content-type': 'application/json' } })
-  }) as typeof fetch
-  const mezbaul = await setup({ config: { remoteAdmin: { url: 'http://127.0.0.1:18792', token: options.mezbaulToken ?? token } }, fetch: fetchToAdmin })
-  return {
-    token, porichoy, mezbaul, adminApp,
-    porichoyOwner: client(porichoy.app, (await signIn(porichoy.app)).cookie),
-    mezbaulOwner: client(mezbaul.app, (await signIn(mezbaul.app)).cookie),
-  }
-}
 
 test('the admin listener needs the key and serves only the people operations', async () => {
   const { adminApp, token, porichoy } = await twoCopies()
