@@ -74,3 +74,17 @@ dialog::backdrop { background: rgb(15 32 27 / 45%); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* Chat (src/screens/chat). Phones: the whole screen above the keyboard. Wide screens: the main column. */
+.chat-screen { position: fixed; inset-inline: 0; top: var(--chat-top, 0px); height: var(--chat-height, 100dvh); }
+@media (min-width: 64rem) { .chat-screen { position: static; height: calc(100svh - 5.5rem); } }
+.chat-bubble { max-width: min(34rem, 78vw); touch-action: pan-y; }
+@media (hover: none) { .chat-bubble { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; } }
+[data-flash] .chat-bubble { animation: chat-flash 1.2s ease-out; }
+@keyframes chat-flash { from { background: var(--color-accent); } }
+.chat-menu { width: min(320px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow-y: auto; }
+.chat-typing i { width: 7px; height: 7px; border-radius: 50%; background: var(--color-muted); animation: chat-typing 1.2s infinite ease-in-out; }
+.chat-typing i:nth-child(2) { animation-delay: .15s; }
+.chat-typing i:nth-child(3) { animation-delay: .3s; }
+@keyframes chat-typing { 0%, 60%, 100% { opacity: .35; } 30% { opacity: 1; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { [data-flash] .chat-bubble, .chat-typing i { animation: none; } }

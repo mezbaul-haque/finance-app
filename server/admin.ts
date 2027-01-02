@@ -4,7 +4,7 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 import type { Config } from './config.ts'
 import type { DB } from './db.ts'
 import { errorHandler, HttpError, logSerializers } from './app.ts'
-import { chatRoutes } from './routes/chat.ts'
+import { CHAT_LOG_LEVEL, chatRoutes } from './routes/chat.ts'
 import { peopleRoutes } from './routes/members.ts'
 
 /**
@@ -36,6 +36,6 @@ export function buildAdminApp({ db, config }: { db: DB; config: Config }): Fasti
 
   // Links point at this copy's public address, which is where the person opens them.
   app.register(async scoped => peopleRoutes(scoped, { db, origin: config.allowedOrigins[0], source: 'remote', requirePassword: false }), { prefix: '/admin' })
-  app.register(async scoped => chatRoutes(scoped, { db, side: 'manager' }), { prefix: '/admin/chat' })
+  app.register(async scoped => chatRoutes(scoped, { db, side: 'manager' }), { prefix: '/admin/chat', logLevel: CHAT_LOG_LEVEL })
   return app
 }

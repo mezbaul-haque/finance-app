@@ -16,7 +16,7 @@ import { planRoutes } from './routes/plan.ts'
 import { purchaseRoutes } from './routes/purchases.ts'
 import { transferRoutes } from './routes/transfers.ts'
 import { goalRoutes } from './routes/goals.ts'
-import { chatRoutes } from './routes/chat.ts'
+import { CHAT_LOG_LEVEL, chatRoutes } from './routes/chat.ts'
 import { LINK_PATHS, memberRoutes } from './routes/members.ts'
 import { remoteAdminRoutes } from './routes/remoteAdmin.ts'
 import type { PushSender } from './push.ts'
@@ -167,7 +167,7 @@ export function buildApp(context: AppContext): FastifyInstance {
   app.register(async instance => memberRoutes(instance, context))
   app.register(async instance => remoteAdminRoutes(instance, context))
   // Members of a managed copy can write to the managing copy's owner. The managing side is in remoteAdminRoutes.
-  if (config.admin && !config.remoteAdmin) app.register(async instance => chatRoutes(instance, { db, side: 'member' }), { prefix: '/api/chat' })
+  if (config.admin && !config.remoteAdmin) app.register(async instance => chatRoutes(instance, { db, side: 'member' }), { prefix: '/api/chat', logLevel: CHAT_LOG_LEVEL })
 
   const staticDir = config.staticDir
   const indexFile = staticDir ? path.join(staticDir, 'index.html') : null

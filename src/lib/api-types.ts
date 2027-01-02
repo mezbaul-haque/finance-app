@@ -178,9 +178,22 @@ export type ApiError = { error: string; message: string }
 
 // ---- Chat (a managed copy's members and the managing copy's owner) ---------------
 
-export type ChatMessage = { id: number; mine: boolean; body: string; createdAt: string }
+/** `body` is the start of the answered message, or null when that message was deleted. */
+export type ChatQuote = { id: number; mine: boolean; body: string | null }
+export type ChatReaction = { emoji: string; count: number; mine: boolean }
+export type ChatMessage = { id: number; mine: boolean; body: string; createdAt: string; editedAt: string | null; replyTo: ChatQuote | null; reactions: ChatReaction[] }
 /** One per member; its id is the member's user id. `name` is null for the member, who has only one. */
-export type ChatThread = { id: string; name: string | null; lastMessage: ChatMessage | null }
+export type ChatThread = { id: string; name: string | null; lastMessage: ChatMessage | null; unread: number }
 export type ChatThreads = { side: 'member' | 'manager'; threads: ChatThread[] }
-/** The newest messages, oldest first. */
-export type ChatPage = { messages: ChatMessage[]; hasEarlier: boolean }
+export type ChatPage = {
+  /** Names this content. Sent back as `known`, it saves sending the same messages again. */
+  version: string
+  /** The newest messages, oldest first; null when they are the `known` ones. */
+  messages: ChatMessage[] | null
+  hasEarlier: boolean
+  /** How far you, and the other person, have read. */
+  readId: number
+  seenId: number
+  typing: boolean
+}
+export type ChatSent = { id: number }
